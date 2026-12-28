@@ -1756,7 +1756,7 @@ class AppState extends ChangeNotifier {
 
   Future<({String? id, String? error})> _resolveCategoryId(
     String category, {
-    bool fallBackToFirst = true,
+    bool fallBackToOther = true,
   }) async {
     final res = await _api.get('/api/v1/categories');
     final data = res.data;
@@ -1779,11 +1779,15 @@ class AppState extends ChangeNotifier {
         return (id: c['id'] as String?, error: null);
       }
     }
-    if (!fallBackToFirst) {
+    if (!fallBackToOther) {
       return (id: null, error: 'This category is not available right now.');
     }
+    final other = raw
+        .whereType<Map<String, dynamic>>()
+        .where((c) => c['slug'] == 'other')
+        .firstOrNull;
     return (
-      id: (raw.firstOrNull as Map<String, dynamic>?)?['id'] as String?,
+      id: (other ?? raw.first as Map<String, dynamic>)['id'] as String?,
       error: null,
     );
   }
@@ -1833,7 +1837,7 @@ class AppState extends ChangeNotifier {
         MarketplaceCategories.normalizeCategory(original.category)) {
       final category = await _resolveCategoryId(
         edited.category,
-        fallBackToFirst: false,
+        fallBackToOther: false,
       );
       if (category.id == null) {
         return BackendActionResult(

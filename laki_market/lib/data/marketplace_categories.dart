@@ -373,7 +373,6 @@ abstract final class MarketplaceCategories {
   /// Server category for each app category whose name differs there.
   static const Map<String, String> serverCategorySlugs = {
     'Mobiles': 'mobiles-and-tablets',
-    'Bikes': 'vehicles',
     'Electronics & Home Appliances': 'electronics-and-home-appliances',
     'Furniture & Home Decor': 'furniture-and-home-decor',
     'Fashion & Beauty': 'fashion-and-beauty',

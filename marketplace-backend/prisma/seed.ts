@@ -138,6 +138,40 @@ const CATEGORIES: SeedCategory[] = [
       { name: 'Grocery & Wholesale', slug: 'grocery-and-wholesale', iconName: 'local_grocery_store' },
     ],
   },
+  {
+    name: 'Bikes',
+    slug: 'bikes',
+    iconName: 'two_wheeler',
+    subcategories: [
+      { name: 'Standard Bikes', slug: 'standard-bikes', iconName: 'two_wheeler' },
+      { name: 'Heavy Bikes', slug: 'heavy-bikes', iconName: 'two_wheeler' },
+      { name: 'Electric Bikes', slug: 'electric-bikes', iconName: 'electric_bike' },
+      { name: 'Scooters', slug: 'scooters', iconName: 'electric_scooter' },
+      { name: 'Bike Parts', slug: 'bike-parts', iconName: 'build' },
+    ],
+  },
+  {
+    name: 'Kids',
+    slug: 'kids',
+    iconName: 'child_care',
+    subcategories: [
+      { name: 'Toys & Games', slug: 'toys-and-games', iconName: 'toys' },
+      { name: 'Prams & Walkers', slug: 'prams-and-walkers', iconName: 'child_friendly' },
+      { name: 'Kids Furniture', slug: 'kids-furniture', iconName: 'crib' },
+      { name: 'Kids Clothing', slug: 'kids-clothing', iconName: 'checkroom' },
+      { name: 'Kids Bikes & Cycles', slug: 'kids-bikes-and-cycles', iconName: 'pedal_bike' },
+    ],
+  },
+  {
+    name: 'Other',
+    slug: 'other',
+    iconName: 'category',
+    subcategories: [
+      { name: 'General Items', slug: 'general-items', iconName: 'category' },
+      { name: 'Collectibles', slug: 'collectibles', iconName: 'diamond' },
+      { name: 'Miscellaneous', slug: 'miscellaneous', iconName: 'more_horiz' },
+    ],
+  },
 ];
 
 const LOCATIONS = [
