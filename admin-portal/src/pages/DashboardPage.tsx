@@ -12,21 +12,38 @@ import {
 import {
   ArrowRight,
   BadgeCheck,
+  Bell,
   Clock,
   CreditCard,
   Flag,
   RefreshCw,
+  Settings,
   ShoppingBag,
   Store,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import { adminApi } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
 import { useToast } from '../context/ToastContext';
 import type { DashboardStats } from '../types/admin';
-import { AnimatedNumber, Button, Card, PageShell } from '../components/ui';
+import { AnimatedNumber, Button, Card } from '../components/ui';
+
+function getGreeting(isUrdu: boolean): string {
+  const hour = new Date().getHours();
+  if (isUrdu) {
+    if (hour < 12) return 'صبح بخیر';
+    if (hour < 17) return 'سہ پہر بخیر';
+    return 'شام بخیر';
+  }
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
 
 export function DashboardPage() {
+  const { admin } = useAuth();
   const { notify } = useToast();
   const { isUrdu, t } = usePreferences();
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -150,23 +167,104 @@ export function DashboardPage() {
     },
   ];
 
+  const totalPendingActions = queues.reduce((sum, q) => sum + q.count, 0);
+  const formattedDate = new Date().toLocaleDateString(
+    isUrdu ? 'ur-PK' : 'en-PK',
+    {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    },
+  );
+
   return (
-    <PageShell
-      title="Overview"
-      subtitle="Marketplace activity, pending verifications, and PKR billing summary."
-      actions={
-        <>
-          <Button variant="outline" onClick={() => void load(true)} disabled={loading}>
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </Button>
-          <Button variant="dark" onClick={handleRunExpiry} disabled={runningJob}>
-            <Clock className={`w-3.5 h-3.5 ${runningJob ? 'animate-spin' : ''}`} />
-            {runningJob ? 'Running...' : 'Run Expiry Check'}
-          </Button>
-        </>
-      }
-    >
+    <div className="space-y-5">
+      {/* Executive Greeting & Command Banner */}
+      <div className="relative overflow-hidden rounded-2xl bg-[#111315] text-white border border-white/10 p-5 sm:p-6">
+        {/* Subtle brand accent bar at top */}
+        <div className="absolute top-0 inset-x-0 h-1 flex">
+          <div className="flex-1 bg-[#176B45]" />
+          <div className="w-24 bg-[#B91C1C]" />
+        </div>
+
+        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#176B45]/25 text-[#4ADE80] border border-[#176B45]/40 font-semibold">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E]" />
+                {isUrdu ? 'لائیو سسٹم منسلک' : 'Live System Online'}
+              </span>
+              <span className="text-[#9CA3AF]">{formattedDate}</span>
+            </div>
+
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+              {getGreeting(isUrdu)},{' '}
+              <span className="text-[#4ADE80]" data-no-translate="true">
+                {admin?.name || 'Admin'}
+              </span>
+            </h1>
+
+            <p className="text-[13px] text-[#9CA3AF] max-w-2xl">
+              {totalPendingActions > 0
+                ? isUrdu
+                  ? `اس وقت ${totalPendingActions} زیر التواء امور آپ کے جائزے کے منتظر ہیں۔ نیچے مارکیٹ پلیس کی مکمل سرگرمی دیکھیں۔`
+                  : `You have ${totalPendingActions} pending items awaiting review across Lakki Market.`
+                : isUrdu
+                  ? 'سب کچھ اپ ٹو ڈیٹ ہے۔ مارکیٹ پلیس کی سرگرمیاں، صارفین اور بلنگ کا خلاصہ نیچے دیکھیں۔'
+                  : 'All moderation queues are clear. Monitor live marketplace activity, shops, and PKR billing below.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              variant="outline"
+              onClick={() => void load(true)}
+              disabled={loading}
+              className="!bg-white/10 !text-white !border-white/15 hover:!bg-white/15"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              {t('Refresh')}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={handleRunExpiry}
+              disabled={runningJob}
+            >
+              <Clock className={`w-3.5 h-3.5 ${runningJob ? 'animate-spin' : ''}`} />
+              {runningJob ? t('Running...') : t('Run Expiry Check')}
+            </Button>
+          </div>
+        </div>
+
+        {/* Quick Shortcut Strip */}
+        <div className="mt-5 pt-4 border-t border-white/10 flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-[#8E95A0] font-medium me-1">
+            {isUrdu ? 'فوری رسائی:' : 'Quick actions:'}
+          </span>
+          <Link
+            to="/users"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-white/90 transition-colors"
+          >
+            <UserPlus className="w-3.5 h-3.5 text-[#4ADE80]" />
+            {isUrdu ? 'صارف / ایڈمن شامل کریں' : 'Add User / Admin'}
+          </Link>
+          <Link
+            to="/notifications"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-white/90 transition-colors"
+          >
+            <Bell className="w-3.5 h-3.5 text-[#4ADE80]" />
+            {isUrdu ? 'اعلان بھیجیں' : 'Send Broadcast'}
+          </Link>
+          <Link
+            to="/settings"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-white/90 transition-colors"
+          >
+            <Settings className="w-3.5 h-3.5 text-[#4ADE80]" />
+            {isUrdu ? 'ایپ کنٹرولز' : 'App Controls'}
+          </Link>
+        </div>
+      </div>
       {/* Unified Financial-Ledger KPI Strip */}
       <Card className="overflow-hidden">
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E5E6E1]">
@@ -353,6 +451,6 @@ export function DashboardPage() {
           </ResponsiveContainer>
         </div>
       </Card>
-    </PageShell>
+    </div>
   );
 }
