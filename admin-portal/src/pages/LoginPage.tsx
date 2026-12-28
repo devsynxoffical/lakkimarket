@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, Languages, Lock, Mail, Moon, Sun } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Languages, Lock, Mail, Moon, Sun } from 'lucide-react';
 import {
   TRIAL_ADMIN_EMAIL,
   TRIAL_ADMIN_PASSWORD,
@@ -15,6 +15,7 @@ export function LoginPage() {
   const { notify } = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -169,13 +170,25 @@ export function LoginPage() {
               <div className="relative">
                 <Lock className="w-4 h-4 text-[#8E95A0] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-9 pr-3.5 py-2.5 rounded-lg border border-[#D4D7D0] text-sm focus:outline-none focus:border-[#176B45] focus:ring-2 focus:ring-[#176B45]/12"
+                  className="w-full pl-9 pr-10 py-2.5 rounded-lg border border-[#D4D7D0] text-sm focus:outline-none focus:border-[#176B45] focus:ring-2 focus:ring-[#176B45]/12"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-[#8E95A0] hover:text-[#111315] transition-colors cursor-pointer"
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
               </div>
             </div>
 
