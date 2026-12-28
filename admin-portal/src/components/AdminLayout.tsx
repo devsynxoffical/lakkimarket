@@ -13,20 +13,24 @@ import {
   FolderTree,
   Gift,
   Image as ImageIcon,
+  Languages,
   LayoutDashboard,
   LogOut,
   MapPin,
   Menu,
+  Moon,
   Package,
   Search,
   Settings,
   ShoppingBag,
   Sparkles,
   Store,
+  Sun,
   Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { usePreferences } from '../context/PreferencesContext';
 import { adminApi } from '../lib/api';
 import type { DashboardStats } from '../types/admin';
 
@@ -67,6 +71,7 @@ const navGroups = [
 
 export function AdminLayout() {
   const { admin, logout } = useAuth();
+  const { isDark, isUrdu, toggleTheme, toggleLang, t } = usePreferences();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState('');
@@ -139,23 +144,33 @@ export function AdminLayout() {
     const q = quickQuery.trim().toLowerCase();
     if (!q) return [];
     return allNavItems
-      .filter((i) => i.label.toLowerCase().includes(q))
+      .filter(
+        (i) =>
+          i.label.toLowerCase().includes(q) ||
+          t(i.label).toLowerCase().includes(q),
+      )
       .slice(0, 6);
-  }, [allNavItems, quickQuery]);
+  }, [allNavItems, quickQuery, t]);
 
   const renderNav = (isMobile = false) => {
     const isMini = collapsed && !isMobile;
     return (
-      <div className="relative flex flex-col h-full bg-[#111315] text-white select-none border-r border-white/10">
+      <div
+        className={`relative flex flex-col h-full bg-[#111315] text-white select-none ${
+          isUrdu ? 'border-l border-white/10' : 'border-r border-white/10'
+        }`}
+      >
         {/* Floating Edge Collapse/Expand Toggle (Desktop) */}
         {!isMobile && (
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
-            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="absolute -right-3.5 top-4.5 z-50 w-7 h-7 rounded-full bg-white text-[#111315] border border-[#D4D7D0] shadow-xs hover:bg-[#176B45] hover:text-white hover:border-[#176B45] flex items-center justify-center transition-colors cursor-pointer"
+            title={collapsed ? t('Expand sidebar') : t('Collapse sidebar')}
+            className={`absolute ${
+              isUrdu ? '-left-3.5' : '-right-3.5'
+            } top-4.5 z-50 w-7 h-7 rounded-full bg-white text-[#111315] border border-[#D4D7D0] shadow-xs hover:bg-[#176B45] hover:text-white hover:border-[#176B45] flex items-center justify-center transition-colors cursor-pointer`}
           >
-            {collapsed ? (
+            {(collapsed && !isUrdu) || (!collapsed && isUrdu) ? (
               <ChevronRight className="w-3.5 h-3.5" />
             ) : (
               <ChevronLeft className="w-3.5 h-3.5" />
@@ -170,7 +185,7 @@ export function AdminLayout() {
           }`}
         >
           <div className={`flex items-center gap-2.5 ${isMini ? 'justify-center' : 'min-w-0'}`}>
-            <div className="w-9 h-9 rounded-lg bg-white p-1 shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-white keep-light-surface p-1 shrink-0">
               <img
                 src="/logo.png"
                 alt="Lakki Market"
@@ -179,12 +194,12 @@ export function AdminLayout() {
             </div>
             {!isMini && (
               <div className="min-w-0">
-                <div className="flex items-center gap-1 font-bold text-[14px] tracking-tight leading-none">
+                <div className="flex items-center gap-1 font-bold text-[14px] tracking-tight leading-none" dir="ltr">
                   <span className="text-[#22C55E]">LAKKI</span>
                   <span className="text-white">MARKET</span>
                 </div>
                 <p className="text-[11px] text-[#8E95A0] mt-0.5">
-                  Admin Console
+                  {t('Admin Console')}
                 </p>
               </div>
             )}
@@ -205,7 +220,7 @@ export function AdminLayout() {
             <div key={group.label}>
               {!isMini && (
                 <p className="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#6D7480]">
-                  {group.label}
+                  {t(group.label)}
                 </p>
               )}
               <div className="space-y-0.5">
@@ -222,7 +237,7 @@ export function AdminLayout() {
                       to={item.to}
                       title={
                         isMini
-                          ? `${item.label}${count > 0 ? ` (${count})` : ''}`
+                          ? `${t(item.label)}${count > 0 ? ` (${count})` : ''}`
                           : undefined
                       }
                       onClick={() => setMobileOpen(false)}
@@ -240,7 +255,11 @@ export function AdminLayout() {
                         <motion.span
                           layoutId={isMobile ? 'mobileActiveBar' : 'desktopActiveBar'}
                           transition={{ duration: 0.2, ease: 'easeOut' }}
-                          className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[#22C55E]"
+                          className={`absolute ${
+                            isUrdu
+                              ? 'right-0 rounded-l-full'
+                              : 'left-0 rounded-r-full'
+                          } top-1.5 bottom-1.5 w-[3px] bg-[#22C55E]`}
                         />
                       )}
                       <Icon
@@ -249,10 +268,10 @@ export function AdminLayout() {
                         }`}
                       />
                       {!isMini && (
-                        <span className="truncate flex-1">{item.label}</span>
+                        <span className="truncate flex-1">{t(item.label)}</span>
                       )}
                       {count > 0 && !isMini && (
-                        <span className="ml-auto inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[#B91C1C] text-white font-mono text-[10px] font-semibold tabular-nums">
+                        <span className="ms-auto inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[#B91C1C] text-white font-mono text-[10px] font-semibold tabular-nums">
                           {count > 99 ? '99+' : count}
                         </span>
                       )}
@@ -281,21 +300,21 @@ export function AdminLayout() {
             </div>
             {!isMini && (
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-semibold text-white truncate">
+                <p className="text-xs font-semibold text-white truncate" data-no-translate="true">
                   {admin?.name}
                 </p>
                 <p className="text-[10px] text-[#8E95A0] truncate">
                   {admin?.roles.includes('SUPER_ADMIN')
-                    ? 'Super Admin'
+                    ? t('Super Admin')
                     : admin?.roles.includes('ADMIN')
-                      ? 'Administrator'
-                      : 'Moderator'}
+                      ? t('Administrator')
+                      : t('Moderator')}
                 </p>
               </div>
             )}
             <button
               onClick={() => void logout()}
-              title="Sign out"
+              title={t('Sign out')}
               className="p-1.5 rounded-md text-[#8E95A0] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -329,9 +348,9 @@ export function AdminLayout() {
               className="fixed inset-0 bg-black/50"
             />
             <motion.div
-              initial={{ x: -260 }}
+              initial={{ x: isUrdu ? 260 : -260 }}
               animate={{ x: 0 }}
-              exit={{ x: -260 }}
+              exit={{ x: isUrdu ? 260 : -260 }}
               transition={{ duration: 0.2, ease: 'easeOut' }}
               className="relative z-10 w-64 max-w-[82vw] h-full"
             >
@@ -355,17 +374,25 @@ export function AdminLayout() {
             {/* Breadcrumb */}
             <div className="hidden sm:flex items-center gap-1.5 text-[13px]">
               <span className="font-semibold text-[#5B616A] whitespace-nowrap">
-                Lakki Market
+                {isUrdu ? 'لکی مارکیٹ' : 'Lakki Market'}
               </span>
-              <ChevronRight className="w-3.5 h-3.5 text-[#B4B9C1] shrink-0" />
+              {isUrdu ? (
+                <ChevronLeft className="w-3.5 h-3.5 text-[#B4B9C1] shrink-0" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5 text-[#B4B9C1] shrink-0" />
+              )}
               <span className="font-semibold text-[#111315] whitespace-nowrap">
-                {currentNav.label}
+                {t(currentNav.label)}
               </span>
             </div>
 
             {/* Global Navigation Search */}
-            <div className="relative ml-0 sm:ml-4 w-56 sm:w-72">
-              <Search className="w-3.5 h-3.5 text-[#8E95A0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div className="relative ms-0 sm:ms-4 w-48 sm:w-64 md:w-72">
+              <Search
+                className={`w-3.5 h-3.5 text-[#8E95A0] absolute ${
+                  isUrdu ? 'right-3' : 'left-3'
+                } top-1/2 -translate-y-1/2 pointer-events-none`}
+              />
               <input
                 ref={searchInputRef}
                 value={quickQuery}
@@ -386,8 +413,10 @@ export function AdminLayout() {
                     setSearchFocused(false);
                   }
                 }}
-                placeholder="Search sections, settings..."
-                className="w-full pl-8 pr-14 py-1.5 rounded-lg bg-[#F6F6F4] border border-[#E5E6E1] focus:bg-white focus:border-[#176B45] focus:ring-2 focus:ring-[#176B45]/10 text-xs text-[#111315] placeholder:text-[#8E95A0] outline-none transition-all"
+                placeholder={t('Search sections, settings...')}
+                className={`w-full ${
+                  isUrdu ? 'pr-8 pl-14' : 'pl-8 pr-14'
+                } py-1.5 rounded-lg bg-[#F6F6F4] border border-[#E5E6E1] focus:bg-white focus:border-[#176B45] focus:ring-2 focus:ring-[#176B45]/10 text-xs text-[#111315] placeholder:text-[#8E95A0] outline-none transition-all`}
               />
               {quickQuery ? (
                 <button
@@ -396,12 +425,19 @@ export function AdminLayout() {
                     e.preventDefault();
                     setQuickQuery('');
                   }}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8E95A0] hover:text-[#111315] cursor-pointer"
+                  className={`absolute ${
+                    isUrdu ? 'left-2.5' : 'right-2.5'
+                  } top-1/2 -translate-y-1/2 text-[#8E95A0] hover:text-[#111315] cursor-pointer`}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               ) : (
-                <kbd className="hidden sm:inline-block absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded bg-white border border-[#E5E6E1] text-[10px] font-mono text-[#7C838E] pointer-events-none">
+                <kbd
+                  dir="ltr"
+                  className={`hidden sm:inline-block absolute ${
+                    isUrdu ? 'left-2' : 'right-2'
+                  } top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded bg-white border border-[#E5E6E1] text-[10px] font-mono text-[#7C838E] pointer-events-none`}
+                >
                   Ctrl K
                 </kbd>
               )}
@@ -420,16 +456,16 @@ export function AdminLayout() {
                             setQuickQuery('');
                             setSearchFocused(false);
                           }}
-                          className="w-full px-3 py-2 text-left text-xs font-medium text-[#272B30] hover:bg-[#F6F6F4] hover:text-[#176B45] flex items-center gap-2.5 cursor-pointer"
+                          className="w-full px-3 py-2 text-start text-xs font-medium text-[#272B30] hover:bg-[#F6F6F4] hover:text-[#176B45] flex items-center gap-2.5 cursor-pointer"
                         >
                           <MIcon className="w-3.5 h-3.5 text-[#176B45] shrink-0" />
-                          <span>{m.label}</span>
+                          <span>{t(m.label)}</span>
                         </button>
                       );
                     })
                   ) : (
                     <div className="px-3 py-2.5 text-xs text-[#8E95A0] text-center">
-                      No matching sections
+                      {t('No matching sections')}
                     </div>
                   )}
                 </div>
@@ -437,21 +473,46 @@ export function AdminLayout() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            {/* English / Urdu Translator Toggle */}
+            <button
+              type="button"
+              onClick={toggleLang}
+              title={isUrdu ? t('Switch to English') : t('Switch to Urdu')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E5E6E1] bg-white hover:bg-[#F6F6F4] text-[#111315] text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <Languages className="w-3.5 h-3.5 text-[#176B45] shrink-0" />
+              <span>{isUrdu ? 'EN' : 'اردو'}</span>
+            </button>
+
+            {/* Light / Dark Theme Toggle */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={isDark ? t('Switch to light mode') : t('Switch to dark mode')}
+              className="p-2 rounded-lg border border-[#E5E6E1] bg-white hover:bg-[#F6F6F4] text-[#4B525B] hover:text-[#111315] transition-colors cursor-pointer"
+            >
+              {isDark ? (
+                <Sun className="w-4 h-4 text-amber-400" />
+              ) : (
+                <Moon className="w-4 h-4" />
+              )}
+            </button>
+
             <button
               type="button"
               onClick={() => navigate('/notifications')}
-              title="Broadcast Notifications"
+              title={t('Broadcast Notifications')}
               className="p-2 rounded-lg border border-[#E5E6E1] bg-white hover:bg-[#F6F6F4] text-[#4B525B] hover:text-[#111315] transition-colors cursor-pointer"
             >
               <Bell className="w-4 h-4" />
             </button>
-            <div className="text-right hidden sm:block pl-1">
-              <p className="text-xs font-semibold text-[#111315] leading-tight">
+            <div className="text-end hidden sm:block ps-1">
+              <p className="text-xs font-semibold text-[#111315] leading-tight" data-no-translate="true">
                 {admin?.name}
               </p>
               <p className="text-[11px] text-[#6B7280] tabular-nums">
-                {new Date().toLocaleDateString('en-PK', {
+                {new Date().toLocaleDateString(isUrdu ? 'ur-PK' : 'en-PK', {
                   weekday: 'short',
                   day: 'numeric',
                   month: 'short',

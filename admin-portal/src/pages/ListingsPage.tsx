@@ -310,11 +310,11 @@ export function ListingsPage() {
                             )}
                           </button>
 
-                          <div className="min-w-0">
+                          <div className="min-w-0" data-no-translate="true">
                             <button
                               type="button"
                               onClick={() => void openFullDetail(item)}
-                              className="text-left font-bold text-[#14181c] hover:text-[#176b45] transition-colors line-clamp-1 cursor-pointer"
+                              className="text-start font-bold text-[#14181c] hover:text-[#176b45] transition-colors line-clamp-1 cursor-pointer"
                             >
                               {item.title}
                             </button>
@@ -331,7 +331,7 @@ export function ListingsPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="p-4">
+                      <td className="p-4" data-no-translate="true">
                         <p className="font-semibold text-slate-800">{item.seller?.name}</p>
                         <p className="text-xs text-slate-500">{item.seller?.email}</p>
                       </td>
@@ -556,18 +556,25 @@ export function ListingsPage() {
                       </span>
                     )}
                   </p>
-                  <h4 className="text-base font-bold text-[#14181c] leading-snug">
+                  <h4
+                    data-no-translate="true"
+                    className="text-base font-bold text-[#14181c] leading-snug"
+                  >
                     {detail.title}
                   </h4>
                   {detail.titleUr && (
-                    <p dir="rtl" className="text-sm font-semibold text-slate-700">
+                    <p
+                      data-no-translate="true"
+                      dir="rtl"
+                      className="text-sm font-semibold text-slate-700"
+                    >
                       {detail.titleUr}
                     </p>
                   )}
                 </div>
 
                 <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-2.5 text-xs">
-                  <div className="flex items-center gap-2 text-slate-700">
+                  <div className="flex items-center gap-2 text-slate-700" data-no-translate="true">
                     <MapPin className="w-4 h-4 text-[#176b45] shrink-0" />
                     <span className="font-semibold">
                       {detail.area}, {detail.district}, {detail.province}
@@ -599,7 +606,7 @@ export function ListingsPage() {
                   <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Seller Information
                   </p>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5" data-no-translate="true">
                     <span className="font-bold text-sm text-[#14181c]">
                       {detail.seller?.name}
                     </span>
@@ -607,14 +614,17 @@ export function ListingsPage() {
                       <BadgeCheck className="w-4 h-4 text-blue-600" />
                     )}
                   </div>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500" data-no-translate="true">
                     {detail.seller?.email || 'No email'}
                     {detail.seller?.phone ? ` • ${detail.seller.phone}` : ''}
                   </p>
                   {detail.shop && (
-                    <p className="text-xs font-semibold text-[#176b45] flex items-center gap-1 pt-1">
+                    <p
+                      data-no-translate="true"
+                      className="text-xs font-semibold text-[#176b45] flex items-center gap-1 pt-1"
+                    >
                       <Store className="w-3.5 h-3.5" />
-                      Shop: {detail.shop.name}
+                      {detail.shop.name}
                     </p>
                   )}
                 </div>
@@ -627,11 +637,15 @@ export function ListingsPage() {
                 <h5 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   Description
                 </h5>
-                <p className="text-sm text-slate-800 whitespace-pre-line leading-relaxed">
+                <p
+                  data-no-translate="true"
+                  className="text-sm text-slate-800 whitespace-pre-line leading-relaxed"
+                >
                   {detail.description}
                 </p>
                 {detail.descriptionUr && (
                   <p
+                    data-no-translate="true"
                     dir="rtl"
                     className="text-sm text-slate-700 pt-2 border-t border-slate-200 leading-relaxed"
                   >
@@ -647,23 +661,23 @@ export function ListingsPage() {
                 <div className="space-y-1.5 text-xs">
                   <div className="flex justify-between">
                     <span className="text-slate-500">Category</span>
-                    <span className="font-bold text-[#14181c]">
+                    <span className="font-bold text-[#14181c]" data-no-translate="true">
                       {detail.category?.name}
                       {detail.subcategory ? ` / ${detail.subcategory.name}` : ''}
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">Condition</span>
-                    <span className="font-bold text-[#14181c]">{detail.condition}</span>
+                    <span className="font-bold text-[#14181c]" data-no-translate="true">{detail.condition}</span>
                   </div>
                   {detail.brand && (
                     <div className="flex justify-between">
                       <span className="text-slate-500">Brand</span>
-                      <span className="font-bold text-[#14181c]">{detail.brand}</span>
+                      <span className="font-bold text-[#14181c]" data-no-translate="true">{detail.brand}</span>
                     </div>
                   )}
                   {(detail.attributes ?? []).map((attr, idx) => (
-                    <div key={idx} className="flex justify-between">
+                    <div key={idx} className="flex justify-between" data-no-translate="true">
                       <span className="text-slate-500">{attr.attributeKey}</span>
                       <span className="font-bold text-[#14181c]">
                         {attr.attributeValue}

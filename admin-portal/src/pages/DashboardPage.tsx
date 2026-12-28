@@ -23,6 +23,7 @@ import {
   Users,
 } from 'lucide-react';
 import { adminApi } from '../lib/api';
+import { usePreferences } from '../context/PreferencesContext';
 import { useToast } from '../context/ToastContext';
 import type { DashboardStats } from '../types/admin';
 import { AnimatedNumber, Button, Card, PageShell } from '../components/ui';
@@ -39,6 +40,7 @@ const revenueTrend = [
 
 export function DashboardPage() {
   const { notify } = useToast();
+  const { isUrdu, t } = usePreferences();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [runningJob, setRunningJob] = useState(false);
@@ -77,11 +79,11 @@ export function DashboardPage() {
 
   const listingBreakdown = stats
     ? [
-        { name: 'Approved', count: stats.listings.approved },
-        { name: 'Pending', count: stats.listings.pending },
-        { name: 'Paid Wait', count: stats.listings.pendingPayment },
-        { name: 'Featured', count: stats.listings.featured },
-        { name: 'Sold', count: stats.listings.sold },
+        { name: t('Approved'), count: stats.listings.approved },
+        { name: t('Pending'), count: stats.listings.pending },
+        { name: t('Paid Wait'), count: stats.listings.pendingPayment },
+        { name: t('Featured'), count: stats.listings.featured },
+        { name: t('Sold'), count: stats.listings.sold },
       ]
     : [];
 
@@ -148,25 +150,33 @@ export function DashboardPage() {
               label: 'Verified Revenue',
               value: stats?.payments.totalVerifiedRevenuePkr ?? 0,
               prefix: 'PKR ',
-              meta: `${stats?.payments.verified ?? 0} verified • ${stats?.payments.pending ?? 0} pending`,
+              meta: isUrdu
+                ? `${stats?.payments.verified ?? 0} تصدیق شدہ • ${stats?.payments.pending ?? 0} زیر التواء`
+                : `${stats?.payments.verified ?? 0} verified • ${stats?.payments.pending ?? 0} pending`,
               icon: CreditCard,
             },
             {
               label: 'Registered Users',
               value: stats?.users.total ?? 0,
-              meta: `${stats?.users.verified ?? 0} verified • ${stats?.users.suspended ?? 0} suspended`,
+              meta: isUrdu
+                ? `${stats?.users.verified ?? 0} تصدیق شدہ • ${stats?.users.suspended ?? 0} معطل`
+                : `${stats?.users.verified ?? 0} verified • ${stats?.users.suspended ?? 0} suspended`,
               icon: Users,
             },
             {
               label: 'Marketplace Listings',
               value: stats?.listings.total ?? 0,
-              meta: `${stats?.listings.approved ?? 0} live • ${stats?.listings.featured ?? 0} featured`,
+              meta: isUrdu
+                ? `${stats?.listings.approved ?? 0} لائیو • ${stats?.listings.featured ?? 0} فیچرڈ`
+                : `${stats?.listings.approved ?? 0} live • ${stats?.listings.featured ?? 0} featured`,
               icon: ShoppingBag,
             },
             {
               label: 'Active Digital Shops',
               value: stats?.shops.active ?? 0,
-              meta: `${stats?.shops.pending ?? 0} pending • ${stats?.shops.expiringSoon ?? 0} expiring in 7d`,
+              meta: isUrdu
+                ? `${stats?.shops.pending ?? 0} زیر التواء • ${stats?.shops.expiringSoon ?? 0} جلد ختم ہونے والی`
+                : `${stats?.shops.pending ?? 0} pending • ${stats?.shops.expiringSoon ?? 0} expiring in 7d`,
               icon: Store,
             },
           ].map((metric) => {
@@ -200,7 +210,9 @@ export function DashboardPage() {
               </p>
             </div>
             <span className="text-xs font-mono font-medium text-[#176B45] bg-[#EDF5F0] px-2.5 py-1 rounded-md">
-              {stats?.promotions.active ?? 0} active boosts
+              {isUrdu
+                ? `${stats?.promotions.active ?? 0} فعال بوسٹس`
+                : `${stats?.promotions.active ?? 0} active boosts`}
             </span>
           </div>
           <div className="h-64 w-full">

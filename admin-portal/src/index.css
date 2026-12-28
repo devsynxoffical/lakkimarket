@@ -19,6 +19,7 @@
     color: #111315;
     overflow-x: hidden;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
   h1, h2, h3, h4 {
@@ -29,6 +30,30 @@
   table {
     font-variant-numeric: tabular-nums;
   }
+}
+
+/* Crisp Urdu typography & RTL refinements */
+html[lang="ur"] body,
+html[lang="ur"] h1,
+html[lang="ur"] h2,
+html[lang="ur"] h3,
+html[lang="ur"] h4,
+html[lang="ur"] button,
+html[lang="ur"] input,
+html[lang="ur"] select,
+html[lang="ur"] textarea {
+  font-family: "Noto Sans Arabic", var(--font-sans);
+  letter-spacing: 0;
+}
+
+html[dir="rtl"] table th,
+html[dir="rtl"] table td {
+  text-align: right;
+}
+
+html[dir="rtl"] table th.text-right,
+html[dir="rtl"] table td.text-right {
+  text-align: left;
 }
 
 .tabular-nums {
@@ -58,4 +83,149 @@
 
 .obsidian-gradient {
   background-color: #111315;
+}
+
+/* =========================================================
+   Dark Mode System — High-Contrast Obsidian & Slate Palette
+   ========================================================= */
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark body {
+  background-color: #0d1014 !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+}
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* Canvas & Surface backgrounds */
+html.dark .bg-\[\#F6F6F4\],
+html.dark .bg-\[\#f6f6f4\] {
+  background-color: #0d1014 !important;
+}
+
+html.dark .bg-white:not(.keep-light-surface) {
+  background-color: #151921 !important;
+}
+
+html.dark .bg-\[\#FAFAF8\],
+html.dark .bg-\[\#F4F5F2\],
+html.dark .bg-\[\#F3F4F1\],
+html.dark .bg-slate-50,
+html.dark .bg-slate-100,
+html.dark .bg-\[\#ECEFE9\]\/70 {
+  background-color: #1c222d !important;
+}
+
+html.dark .bg-\[\#EDF5F0\] {
+  background-color: rgba(23, 107, 69, 0.22) !important;
+  color: #4ade80 !important;
+}
+
+html.dark .bg-\[\#FEF2F2\],
+html.dark .bg-red-50\/60 {
+  background-color: rgba(185, 28, 28, 0.18) !important;
+}
+
+html.dark .from-white {
+  --tw-gradient-from: #151921 !important;
+}
+
+html.dark .to-red-50\/30 {
+  --tw-gradient-to: rgba(185, 28, 28, 0.08) !important;
+}
+
+/* Hover states */
+html.dark .hover\:bg-\[\#F6F6F4\]:hover,
+html.dark .hover\:bg-\[\#FAFAF8\]:hover,
+html.dark .hover\:bg-\[\#F3F4F1\]:hover,
+html.dark .hover\:bg-\[\#ECEEE9\]:hover,
+html.dark .hover\:bg-\[\#EFEFED\]:hover,
+html.dark .hover\:bg-slate-50\/80:hover,
+html.dark .hover\:bg-slate-100:hover {
+  background-color: #232a37 !important;
+}
+
+html.dark .hover\:bg-emerald-50:hover {
+  background-color: rgba(23, 107, 69, 0.22) !important;
+}
+
+html.dark .hover\:bg-red-50:hover {
+  background-color: rgba(185, 28, 28, 0.22) !important;
+}
+
+/* Borders & Dividers */
+html.dark .border-\[\#E5E6E1\],
+html.dark .border-\[\#D4D7D0\],
+html.dark .border-\[\#ECEEE9\],
+html.dark .border-slate-200,
+html.dark .border-slate-300,
+html.dark .border-slate-100 {
+  border-color: #28303e !important;
+}
+
+html.dark .divide-\[\#E5E6E1\] > :not(:last-child),
+html.dark .divide-\[\#ECEEE9\] > :not(:last-child),
+html.dark .divide-slate-100 > :not(:last-child) {
+  border-color: #232a37 !important;
+}
+
+/* Text colors */
+html.dark .text-\[\#111315\],
+html.dark .text-\[\#14181c\],
+html.dark .text-\[\#272B30\],
+html.dark .text-slate-800 {
+  color: #f1f5f9 !important;
+}
+
+html.dark .text-\[\#3F454D\],
+html.dark .text-\[\#4B525B\],
+html.dark .text-\[\#5B616A\],
+html.dark .text-slate-700,
+html.dark .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-\[\#6B7280\],
+html.dark .text-\[\#7C838E\],
+html.dark .text-\[\#8E95A0\],
+html.dark .text-slate-500,
+html.dark .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+/* Inputs, Selects & Textareas */
+html.dark input:not([type="checkbox"]):not([type="radio"]),
+html.dark select,
+html.dark textarea {
+  background-color: #11151c !important;
+  color: #f1f5f9 !important;
+  border-color: #2e3748 !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748b !important;
+}
+
+html.dark select option {
+  background-color: #151921;
+  color: #f1f5f9;
+}
+
+/* Recharts dark tooltip & grid */
+html.dark .recharts-default-tooltip {
+  background-color: #151921 !important;
+  border-color: #28303e !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark .recharts-cartesian-grid line {
+  stroke: #242b38 !important;
 }

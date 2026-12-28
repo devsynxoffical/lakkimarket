@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, Lock, Mail } from 'lucide-react';
+import { ArrowRight, Languages, Lock, Mail, Moon, Sun } from 'lucide-react';
 import {
   TRIAL_ADMIN_EMAIL,
   TRIAL_ADMIN_PASSWORD,
   useAuth,
 } from '../context/AuthContext';
+import { usePreferences } from '../context/PreferencesContext';
 import { useToast } from '../context/ToastContext';
 
 export function LoginPage() {
   const { loginWithEmail, loginWithGoogle, firebaseReady } = useAuth();
+  const { isDark, isUrdu, toggleTheme, toggleLang, t } = usePreferences();
   const { notify } = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -46,7 +48,7 @@ export function LoginPage() {
       <div className="hidden lg:flex lg:col-span-5 bg-[#111315] text-white flex-col justify-between p-10 xl:p-14 border-r border-white/10">
         <div>
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-white p-1.5">
+            <div className="w-11 h-11 rounded-xl bg-white keep-light-surface p-1.5">
               <img
                 src="/logo.png"
                 alt="Lakki Market"
@@ -87,7 +89,31 @@ export function LoginPage() {
       </div>
 
       {/* Right Sign-In Workspace */}
-      <div className="lg:col-span-7 flex items-center justify-center p-6 sm:p-12">
+      <div className="relative lg:col-span-7 flex items-center justify-center p-6 sm:p-12">
+        <div className="absolute top-4 end-4 sm:top-6 sm:end-6 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleLang}
+            title={isUrdu ? t('Switch to English') : t('Switch to Urdu')}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E5E6E1] bg-white hover:bg-[#F6F6F4] text-[#111315] text-xs font-semibold transition-colors cursor-pointer"
+          >
+            <Languages className="w-3.5 h-3.5 text-[#176B45]" />
+            <span>{isUrdu ? 'EN' : 'اردو'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            title={isDark ? t('Switch to light mode') : t('Switch to dark mode')}
+            className="p-2 rounded-lg border border-[#E5E6E1] bg-white hover:bg-[#F6F6F4] text-[#4B525B] hover:text-[#111315] transition-colors cursor-pointer"
+          >
+            {isDark ? (
+              <Sun className="w-4 h-4 text-amber-400" />
+            ) : (
+              <Moon className="w-4 h-4" />
+            )}
+          </button>
+        </div>
+
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}

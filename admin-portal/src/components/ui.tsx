@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
+import { usePreferences } from '../context/PreferencesContext';
 
 export function PageShell({
   title,
@@ -13,6 +14,7 @@ export function PageShell({
   actions?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const { t } = usePreferences();
   return (
     <motion.div
       initial={{ opacity: 0, y: 6 }}
@@ -24,10 +26,10 @@ export function PageShell({
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 pb-1 border-b border-[#E5E6E1]">
         <div className="pb-3">
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111315]">
-            {title}
+            {t(title)}
           </h1>
           {subtitle && (
-            <p className="text-[13px] text-[#5B616A] mt-0.5">{subtitle}</p>
+            <p className="text-[13px] text-[#5B616A] mt-0.5">{t(subtitle)}</p>
           )}
         </div>
         {actions && (
@@ -90,6 +92,7 @@ export function StatCard({
   accent?: 'green' | 'crimson' | 'obsidian' | 'amber';
   delay?: number;
 }) {
+  const { t } = usePreferences();
   const accentColor = {
     green: 'text-[#176B45]',
     crimson: 'text-[#B91C1C]',
@@ -105,20 +108,21 @@ export function StatCard({
       className="bg-white rounded-xl p-5 border border-[#E5E6E1] hover:border-[#CFD2CA] transition-colors"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-[#5B616A]">{label}</span>
+        <span className="text-xs font-medium text-[#5B616A]">{t(label)}</span>
         <Icon className={`w-4 h-4 ${accentColor} opacity-80`} />
       </div>
       <p className="text-2xl font-bold text-[#111315] mt-2 tracking-tight tabular-nums">
         <AnimatedNumber value={value} prefix={prefix} />
       </p>
       {subtext && (
-        <p className="text-[12px] text-[#6B7280] mt-1.5 leading-snug">{subtext}</p>
+        <p className="text-[12px] text-[#6B7280] mt-1.5 leading-snug">{t(subtext)}</p>
       )}
     </motion.div>
   );
 }
 
 export function StatusBadge({ status }: { status: string }) {
+  const { tStatus } = usePreferences();
   const upper = status.toUpperCase();
   const dotMap: Record<string, string> = {
     ACTIVE: 'bg-[#176B45]',
@@ -147,7 +151,7 @@ export function StatusBadge({ status }: { status: string }) {
       <span
         className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotMap[upper] || 'bg-slate-400'}`}
       />
-      {upper.replace(/_/g, ' ')}
+      {tStatus(upper)}
     </span>
   );
 }
@@ -165,6 +169,7 @@ export function Modal({
   children: React.ReactNode;
   maxWidth?: string;
 }) {
+  const { t } = usePreferences();
   return (
     <AnimatePresence>
       {open && (
@@ -185,7 +190,7 @@ export function Modal({
             className={`relative z-10 w-full ${maxWidth} bg-white rounded-2xl shadow-2xl border border-[#E5E6E1] overflow-hidden`}
           >
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#E5E6E1] bg-[#FAFAF8]">
-              <h3 className="text-[15px] font-bold text-[#111315]">{title}</h3>
+              <h3 className="text-[15px] font-bold text-[#111315]">{t(title)}</h3>
               <button
                 onClick={onClose}
                 className="p-1.5 rounded-lg text-[#5B616A] hover:bg-[#ECEEE9] hover:text-[#111315] transition-colors cursor-pointer"
