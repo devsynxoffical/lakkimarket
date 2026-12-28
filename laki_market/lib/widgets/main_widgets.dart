@@ -50,6 +50,15 @@ class LakkiListingImage extends StatelessWidget {
         fit: fit,
       );
     }
+    if (path.startsWith('http://') || path.startsWith('https://')) {
+      return Image.network(
+        path,
+        width: width,
+        height: height,
+        fit: fit,
+        errorBuilder: (_, _, _) => _fallbackBox(),
+      );
+    }
     if (path.startsWith('assets/') || kIsWeb) {
       return Image.asset(
         path,

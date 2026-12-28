@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lakki Market</string>
+    <string name="facebook_app_id">1200697319071549</string>
+    <string name="fb_login_protocol_scheme">fb1200697319071549</string>
+    <string name="facebook_client_token">c66bec062412cf1ffd7076ebb8db98be</string>
+</resources>

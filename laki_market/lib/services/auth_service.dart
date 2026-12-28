@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 class AuthUserInfo {
@@ -244,58 +245,37 @@ class FirebaseAuthAdapter implements AuthBackendAdapter {
       );
     }
     try {
-      final provider = OAuthProvider('facebook.com')
-        ..addScope('email')
-        ..addScope('public_profile');
-      final userCred = await auth.signInWithProvider(provider);
+      final result = await FacebookAuth.instance.login(
+        permissions: const ['email', 'public_profile'],
+      );
+      if (result.status == LoginStatus.cancelled) {
+        return const AuthActionResult.fail('Facebook Sign-In cancelled.');
+      }
+      if (result.status != LoginStatus.success || result.accessToken == null) {
+        return AuthActionResult.fail(
+          result.message ?? 'Facebook Sign-In failed.',
+        );
+      }
+      final credential = FacebookAuthProvider.credential(
+        result.accessToken!.tokenString,
+      );
+      final userCred = await auth.signInWithCredential(credential);
       final user = _fromUser(userCred.user);
       if (user == null) {
         return const AuthActionResult.fail('Facebook Sign-In failed.');
       }
       return AuthActionResult.ok(user);
     } on FirebaseAuthException catch (e) {
-      if (e.code == 'canceled' || e.code == 'web-context-canceled') {
-        return const AuthActionResult.fail('Facebook Sign-In cancelled.');
-      }
-      if ((e.message ?? '').contains('FirebaseAuthHostApi.signInWithProvider')) {
-        return _signInWithFacebookNativeFallback();
-      }
       return AuthActionResult.fail(_mapFirebaseError(e));
-    } catch (_) {
-      return _signInWithFacebookNativeFallback();
-    }
-  }
-
-  Future<AuthActionResult> _signInWithFacebookNativeFallback() async {
-    try {
-      const channel = MethodChannel('com.lakkimarket.app/system_bars');
-      final res = await channel.invokeMapMethod<String, dynamic>(
-        'signInWithFacebook',
-      );
-      if (res == null) {
-        return const AuthActionResult.fail('Facebook Sign-In failed.');
-      }
-      final uid = (res['uid'] ?? '').toString();
-      if (uid.isEmpty) {
-        return const AuthActionResult.fail('Facebook Sign-In failed.');
-      }
-      return AuthActionResult.ok(
-        AuthUserInfo(
-          uid: uid,
-          email: (res['email'] ?? '').toString(),
-          displayName: res['displayName'] as String?,
-          phoneNumber: res['phoneNumber'] as String?,
-        ),
-      );
     } on PlatformException catch (e) {
       final msg = e.message ?? 'Facebook Sign-In failed.';
       if (msg.toLowerCase().contains('cancel')) {
         return const AuthActionResult.fail('Facebook Sign-In cancelled.');
       }
       return AuthActionResult.fail(msg);
-    } catch (_) {
-      return const AuthActionResult.fail(
-        'Facebook Sign-In failed. Ensure Facebook is enabled in Firebase Console.',
+    } catch (e) {
+      return AuthActionResult.fail(
+        'Facebook Sign-In failed: $e',
       );
     }
   }
@@ -523,6 +503,9 @@ class FirebaseAuthAdapter implements AuthBackendAdapter {
       if (_googleInitialized) {
         await GoogleSignIn.instance.signOut();
       }
+    } catch (_) {}
+    try {
+      await FacebookAuth.instance.logOut();
     } catch (_) {}
   }
 

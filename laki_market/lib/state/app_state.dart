@@ -426,6 +426,7 @@ class AppState extends ChangeNotifier {
         _api.get('/api/v1/locations/provinces'),
         _api.get('/api/v1/listings?limit=50'),
         _api.get('/api/v1/shops?limit=50'),
+        if (_isLoggedIn) _api.get('/api/v1/listings/my?limit=50'),
       ]);
 
       final settingsRes = results[0];
@@ -454,6 +455,9 @@ class AppState extends ChangeNotifier {
 
       final listingsRes = results[3];
       _mergeRemoteListings(listingsRes);
+      if (_isLoggedIn && results.length > 5) {
+        _mergeMyListings(results[5]);
+      }
 
       final shopsRes = results[4];
       if (shopsRes.ok && shopsRes.data is Map<String, dynamic>) {
@@ -536,8 +540,15 @@ class AppState extends ChangeNotifier {
     if (!BackendConfig.isApiEnabled || _isRefreshingListings) return;
     _isRefreshingListings = true;
     try {
-      final res = await _api.get('/api/v1/listings?limit=50');
-      if (_mergeRemoteListings(res)) notifyListeners();
+      final results = await Future.wait([
+        _api.get('/api/v1/listings?limit=50'),
+        if (_isLoggedIn) _api.get('/api/v1/listings/my?limit=50'),
+      ]);
+      var changed = _mergeRemoteListings(results[0]);
+      if (_isLoggedIn && results.length > 1) {
+        changed = _mergeMyListings(results[1]) || changed;
+      }
+      if (changed) notifyListeners();
     } catch (_) {
       // Keep the current feed if offline.
     } finally {
@@ -556,7 +567,8 @@ class AppState extends ChangeNotifier {
         ((data['pagination'] as Map<String, dynamic>?)?['total'] as num?)
             ?.toInt();
     // When the response holds the whole feed, server ads missing from it were
-    // sold, removed, or unapproved, so drop them here too.
+    // sold, removed, or unapproved, so drop them here too — except the user's
+    // own non-active listings (pending/paused/sold/rejected) which live in My Ads.
     final isWholeFeed = total != null && total <= remoteListings.length;
     final remoteIds = remoteListings.map((e) => e.id).toSet();
     _listings = [
@@ -564,8 +576,30 @@ class AppState extends ChangeNotifier {
       ..._listings.where(
         (e) =>
             !remoteIds.contains(e.id) &&
-            (!isWholeFeed || e.isShopOnly || e.id.startsWith('post_')),
+            (!isWholeFeed ||
+                e.isShopOnly ||
+                e.id.startsWith('post_') ||
+                (_isLoggedIn &&
+                    e.effectiveOwnerId == _userId &&
+                    e.status != PostStatus.active)),
       ),
+    ];
+    return true;
+  }
+
+  bool _mergeMyListings(ApiResponse res) {
+    if (!res.ok || res.data is! Map<String, dynamic>) return false;
+    final data = res.data as Map<String, dynamic>;
+    final myRemote = (data['items'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(_listingFromBackendJson)
+        .toList();
+    if (myRemote.isEmpty) return false;
+    final myById = {for (final item in myRemote) item.id: item};
+    final existingIds = _listings.map((e) => e.id).toSet();
+    _listings = [
+      for (final existing in _listings) myById[existing.id] ?? existing,
+      ...myRemote.where((e) => !existingIds.contains(e.id)),
     ];
     return true;
   }
