@@ -24,6 +24,7 @@ import {
   ReferralsPage,
 } from './pages/ReferralsNotificationsLogsPages';
 import { CmsPage, SettingsPage } from './pages/SettingsAndCmsPages';
+import { ProfilePage } from './pages/ProfilePage';
 
 function ProtectedRoutes() {
   const { admin, loading } = useAuth();
@@ -67,6 +68,7 @@ function ProtectedRoutes() {
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/cms" element={<CmsPage />} />
         <Route path="/audit-logs" element={<AuditLogsPage />} />
+        <Route path="/profile" element={<ProfilePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

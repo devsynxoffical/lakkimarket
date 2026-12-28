@@ -37,6 +37,11 @@ export interface FirebaseAuthProvider {
   verifyIdToken(idToken: string): Promise<DecodedFirebaseUser>;
   revokeRefreshTokens(uid: string): Promise<void>;
   deleteUser(uid: string): Promise<void>;
+  createOrUpdateUser?(input: {
+    email: string;
+    password: string;
+    displayName: string;
+  }): Promise<{ uid: string; email: string }>;
 }
 
 let firebaseApp: admin.app.App | null = null;
@@ -140,11 +145,50 @@ export async function deleteFirebaseUser(uid: string): Promise<void> {
   }
 }
 
+export async function createOrUpdateFirebaseUser(input: {
+  email: string;
+  password: string;
+  displayName: string;
+}): Promise<{ uid: string; email: string }> {
+  const app = getFirebaseApp();
+  if (!app) {
+    throw new AppError(503, 'Firebase Auth is not configured on the server');
+  }
+
+  try {
+    const created = await app.auth().createUser({
+      email: input.email,
+      password: input.password,
+      displayName: input.displayName,
+      emailVerified: true,
+    });
+    return { uid: created.uid, email: created.email || input.email };
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    if (code === 'auth/email-already-exists') {
+      const existing = await app.auth().getUserByEmail(input.email);
+      await app.auth().updateUser(existing.uid, {
+        password: input.password,
+        displayName: input.displayName,
+      });
+      return { uid: existing.uid, email: existing.email || input.email };
+    }
+    throw new AppError(
+      400,
+      err instanceof Error ? err.message : 'Failed to create Firebase user',
+    );
+  }
+}
+
 export const defaultFirebaseAuthProvider: FirebaseAuthProvider = {
   isConfigured: isFirebaseAdminConfigured,
   verifyIdToken: verifyFirebaseIdToken,
   revokeRefreshTokens: revokeFirebaseRefreshTokens,
   deleteUser: deleteFirebaseUser,
+  createOrUpdateUser: createOrUpdateFirebaseUser,
 };
 
 const INVALID_FCM_ERROR_CODES = new Set([

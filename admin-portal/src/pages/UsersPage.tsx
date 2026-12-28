@@ -1,20 +1,40 @@
-import React, { useEffect, useState } from 'react';
-import { BadgeCheck, Ban, CheckCircle2, Search, Shield, Sliders, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  BadgeCheck,
+  Ban,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Search,
+  Shield,
+  ShieldPlus,
+  Sliders,
+  Trash2,
+  UserPlus,
+} from 'lucide-react';
 import { adminApi } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { usePreferences } from '../context/PreferencesContext';
 import { useToast } from '../context/ToastContext';
 import type { AdminUser, RoleName } from '../types/admin';
 import { Button, Card, Modal, PageShell, StatusBadge } from '../components/ui';
 
 const ALL_ROLES: RoleName[] = ['USER', 'MODERATOR', 'ADMIN', 'SUPER_ADMIN'];
+const STAFF_ROLES: RoleName[] = ['MODERATOR', 'ADMIN', 'SUPER_ADMIN'];
+
+function isStaffUser(u: AdminUser): boolean {
+  return u.roles.some((r) => STAFF_ROLES.includes(r));
+}
 
 export function UsersPage() {
   const { hasRole } = useAuth();
+  const { isUrdu } = usePreferences();
   const { notify } = useToast();
   const [items, setItems] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState('');
   const [q, setQ] = useState('');
+  const [activeTab, setActiveTab] = useState<'ALL' | 'CUSTOMERS' | 'ADMINS'>('ALL');
 
   const [quotaTarget, setQuotaTarget] = useState<AdminUser | null>(null);
   const [bonusAds, setBonusAds] = useState('0');
@@ -23,6 +43,74 @@ export function UsersPage() {
 
   const [roleTarget, setRoleTarget] = useState<AdminUser | null>(null);
   const [selectedRoles, setSelectedRoles] = useState<RoleName[]>([]);
+
+  // Create User / Admin Modal
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [newRole, setNewRole] = useState<RoleName>('USER');
+  const [showNewPass, setShowNewPass] = useState(false);
+  const [creating, setCreating] = useState(false);
+
+  const openCreateModal = (defaultRole: RoleName) => {
+    setNewName('');
+    setNewEmail('');
+    setNewPassword('');
+    setNewPhone('');
+    setNewRole(defaultRole);
+    setShowNewPass(false);
+    setCreateOpen(true);
+  };
+
+  const handleCreateAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreating(true);
+    try {
+      await adminApi.createUser({
+        name: newName.trim(),
+        email: newEmail.trim(),
+        password: newPassword,
+        phone: newPhone.trim() || undefined,
+        role: newRole,
+        isVerified: newRole !== 'USER',
+      });
+      notify(
+        newRole === 'USER'
+          ? isUrdu
+            ? 'صارف کا اکاؤنٹ بن گیا'
+            : 'Customer account created successfully'
+          : isUrdu
+            ? 'ایڈمن اکاؤنٹ بن گیا'
+            : `Admin account (${newRole}) created successfully`,
+        'success',
+      );
+      setCreateOpen(false);
+      void load();
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : 'Failed to create account',
+        'error',
+      );
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const customersCount = useMemo(
+    () => items.filter((u) => !isStaffUser(u)).length,
+    [items],
+  );
+  const adminsCount = useMemo(
+    () => items.filter((u) => isStaffUser(u)).length,
+    [items],
+  );
+  const filteredItems = useMemo(() => {
+    if (activeTab === 'CUSTOMERS') return items.filter((u) => !isStaffUser(u));
+    if (activeTab === 'ADMINS') return items.filter((u) => isStaffUser(u));
+    return items;
+  }, [items, activeTab]);
 
   const load = async () => {
     setLoading(true);
@@ -93,7 +181,67 @@ export function UsersPage() {
     <PageShell
       title="Users & Staff RBAC"
       subtitle="Manage accounts, grant blue verification ticks, adjust free-ad quotas, and assign staff roles."
+      actions={
+        <>
+          <Button variant="outline" onClick={() => openCreateModal('USER')}>
+            <UserPlus className="w-4 h-4" />
+            {isUrdu ? 'نیا صارف شامل کریں' : 'Add User'}
+          </Button>
+          {hasRole('SUPER_ADMIN') && (
+            <Button onClick={() => openCreateModal('ADMIN')}>
+              <ShieldPlus className="w-4 h-4" />
+              {isUrdu ? 'نیا ایڈمن شامل کریں' : 'Add Admin'}
+            </Button>
+          )}
+        </>
+      }
     >
+      {/* Separate Tabs: All Users / Customers / Admins & Staff */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            {
+              key: 'ALL',
+              label: isUrdu ? 'تمام اکاؤنٹس' : 'All Registered',
+              count: items.length,
+            },
+            {
+              key: 'CUSTOMERS',
+              label: isUrdu ? 'صارفین / گاہک' : 'App Users & Customers',
+              count: customersCount,
+            },
+            {
+              key: 'ADMINS',
+              label: isUrdu ? 'ایڈمنز اور اسٹاف' : 'Admins & Staff',
+              count: adminsCount,
+            },
+          ] as const
+        ).map((tab) => {
+          const active = activeTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setActiveTab(tab.key)}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                active
+                  ? 'bg-[#176B45] text-white border-[#176B45]'
+                  : 'bg-white text-[#272B30] border-[#E5E6E1] hover:bg-[#F6F6F4]'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] ${
+                  active ? 'bg-white/20 text-white' : 'bg-[#F4F5F2] text-[#5B616A]'
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       <Card className="p-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[220px]">
@@ -139,10 +287,16 @@ export function UsersPage() {
                     Loading users...
                   </td>
                 </tr>
+              ) : filteredItems.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-8 text-center text-slate-500">
+                    {isUrdu ? 'اس ٹیب میں کوئی اکاؤنٹ نہیں ملا۔' : 'No accounts found in this tab.'}
+                  </td>
+                </tr>
               ) : (
-                items.map((u) => (
+                filteredItems.map((u) => (
                   <tr key={u.id} className="hover:bg-slate-50/80">
-                    <td className="p-4">
+                    <td className="p-4" data-no-translate="true">
                       <div className="flex items-center gap-1.5">
                         <span className="font-bold text-[#14181c]">{u.name}</span>
                         {u.isVerified && (
@@ -320,6 +474,140 @@ export function UsersPage() {
           </Button>
           <Button onClick={handleSaveRoles}>Update Roles</Button>
         </div>
+      </Modal>
+
+      {/* Add User / Admin Modal */}
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title={
+          newRole === 'USER'
+            ? isUrdu
+              ? 'نیا صارف شامل کریں'
+              : 'Add New User (Customer)'
+            : isUrdu
+              ? 'نیا ایڈمن شامل کریں'
+              : 'Add New Administrator'
+        }
+      >
+        <form onSubmit={handleCreateAccount} className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1">
+              {isUrdu ? 'مکمل نام' : 'Full Name'}
+            </label>
+            <input
+              required
+              minLength={2}
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder={isUrdu ? 'مثلاً علی خان' : 'e.g. Ali Khan'}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1">
+              {isUrdu ? 'جی میل / ای میل ایڈریس' : 'Gmail / Email Address'}
+            </label>
+            <input
+              type="email"
+              required
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              placeholder="name@gmail.com"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1">
+              {isUrdu ? 'پاس ورڈ' : 'Password'}
+            </label>
+            <div className="relative">
+              <input
+                type={showNewPass ? 'text' : 'password'}
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder={isUrdu ? 'کم از کم 6 حروف' : 'At least 6 characters'}
+                className="w-full pl-3 pr-10 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setShowNewPass((v) => !v)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                {showNewPass ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">
+                {isUrdu ? 'فون نمبر (اختیاری)' : 'Phone (Optional)'}
+              </label>
+              <input
+                value={newPhone}
+                onChange={(e) => setNewPhone(e.target.value)}
+                placeholder="0300-0000000"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">
+                {isUrdu ? 'اکاؤنٹ رول' : 'Account Role'}
+              </label>
+              <select
+                value={newRole}
+                onChange={(e) => setNewRole(e.target.value as RoleName)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+              >
+                <option value="USER">
+                  {isUrdu ? 'صارف / گاہک (USER)' : 'Customer (USER)'}
+                </option>
+                <option value="MODERATOR">
+                  {isUrdu ? 'ماڈریٹر (MODERATOR)' : 'Moderator (MODERATOR)'}
+                </option>
+                {hasRole('SUPER_ADMIN') && (
+                  <>
+                    <option value="ADMIN">
+                      {isUrdu ? 'ایڈمن (ADMIN)' : 'Admin (ADMIN)'}
+                    </option>
+                    <option value="SUPER_ADMIN">
+                      {isUrdu ? 'سپر ایڈمن (SUPER_ADMIN)' : 'Super Admin (SUPER_ADMIN)'}
+                    </option>
+                  </>
+                )}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setCreateOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={creating}>
+              {creating
+                ? isUrdu
+                  ? 'بنایا جا رہا ہے...'
+                  : 'Creating...'
+                : isUrdu
+                  ? 'اکاؤنٹ بنائیں'
+                  : 'Create Account'}
+            </Button>
+          </div>
+        </form>
       </Modal>
     </PageShell>
   );

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import '../config/backend_config.dart';
 import '../config/owner_config.dart';
-import '../data/dummy_catalog.dart';
 import '../data/marketplace_categories.dart';
 import '../data/pakistan_locations.dart';
 import '../data/promotional_banners_data.dart';
@@ -337,7 +336,9 @@ class AppState extends ChangeNotifier {
     _showPersonalInfo = privacy['showPersonalInfo'] ?? true;
     _userPhotoPath = await _backend.loadUserPhotoPath();
 
-    final customListings = await _backend.loadCustomListings();
+    final customListings = (await _backend.loadCustomListings())
+        .where((c) => !c.id.startsWith('shop_demo_'))
+        .toList();
     if (customListings.isNotEmpty) {
       final customIds = customListings.map((c) => c.id).toSet();
       final merged = [
@@ -347,7 +348,9 @@ class AppState extends ChangeNotifier {
       _listings = merged;
     }
 
-    final savedShops = await _backend.loadShops();
+    final savedShops = (await _backend.loadShops())
+        .where((s) => !s.id.startsWith('shop_demo_'))
+        .toList();
     if (savedShops.isNotEmpty) {
       final existingShopIds = savedShops.map((s) => s.id).toSet();
       _shops = [
@@ -362,7 +365,9 @@ class AppState extends ChangeNotifier {
     }
 
     _payments = await _backend.loadPayments();
-    final savedReviews = await _backend.loadShopReviews();
+    final savedReviews = (await _backend.loadShopReviews())
+        .where((r) => !r.id.startsWith('rev_demo_'))
+        .toList();
     if (savedReviews.isNotEmpty) {
       final existingRevIds = savedReviews.map((r) => r.id).toSet();
       _shopReviews = [
@@ -419,6 +424,8 @@ class AppState extends ChangeNotifier {
         _api.get('/api/v1/settings/public'),
         _api.get('/api/v1/banners'),
         _api.get('/api/v1/locations/provinces'),
+        _api.get('/api/v1/listings?limit=50'),
+        _api.get('/api/v1/shops?limit=50'),
       ]);
 
       final settingsRes = results[0];
@@ -443,6 +450,53 @@ class AppState extends ChangeNotifier {
       final locRes = results[2];
       if (locRes.ok && locRes.data is List<dynamic>) {
         PakistanLocations.mergeRemoteLocations(locRes.data as List<dynamic>);
+      }
+
+      final listingsRes = results[3];
+      if (listingsRes.ok && listingsRes.data is Map<String, dynamic>) {
+        final rawItems =
+            (listingsRes.data as Map<String, dynamic>)['items'] as List<dynamic>? ??
+                const [];
+        final remoteListings = rawItems
+            .whereType<Map<String, dynamic>>()
+            .map(_listingFromBackendJson)
+            .toList();
+        if (remoteListings.isNotEmpty) {
+          final remoteIds = remoteListings.map((e) => e.id).toSet();
+          _listings = [
+            ...remoteListings,
+            ..._listings.where((e) => !remoteIds.contains(e.id)),
+          ];
+        }
+      }
+
+      final shopsRes = results[4];
+      if (shopsRes.ok && shopsRes.data is Map<String, dynamic>) {
+        final shopMap = shopsRes.data as Map<String, dynamic>;
+        final rawShops = shopMap['shops'] as List<dynamic>? ?? const [];
+        final remoteShops = rawShops
+            .whereType<Map<String, dynamic>>()
+            .map(_shopFromBackendJson)
+            .toList();
+        if (remoteShops.isNotEmpty) {
+          final remoteShopIds = remoteShops.map((e) => e.id).toSet();
+          _shops = [
+            ...remoteShops,
+            ..._shops.where((e) => !remoteShopIds.contains(e.id)),
+          ];
+        }
+        final rawProducts = shopMap['products'] as List<dynamic>? ?? const [];
+        final remoteProducts = rawProducts
+            .whereType<Map<String, dynamic>>()
+            .map(_listingFromBackendJson)
+            .toList();
+        if (remoteProducts.isNotEmpty) {
+          final remoteProdIds = remoteProducts.map((e) => e.id).toSet();
+          _listings = [
+            ...remoteProducts,
+            ..._listings.where((e) => !remoteProdIds.contains(e.id)),
+          ];
+        }
       }
 
       if (_isLoggedIn) {
@@ -1996,233 +2050,118 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  List<ListingItem> _initialListings() => [
-        ...DummyCatalog.buildInitialListings(),
-        const ListingItem(
-          id: 'shop_demo_prod_1',
-          title: 'iPhone 14 Pro 256GB PTA Approved',
-          pricePkr: 245000,
-          category: 'Mobiles',
-          province: 'Khyber Pakhtunkhwa',
-          district: 'Lakki Marwat',
-          area: 'Main Bazar',
-          timeAgo: '1h ago',
-          postedLabel: 'Shop Product',
-          description: 'Clean 99% battery health, box & original cable.',
-          sellerName: 'Zainab Mobile & Tech',
-          sellerPhone: '0301-5551122',
-          sellerSince: 'Shop',
-          images: ['assets/images/products/mobile_a54.jpg'],
-          ownerId: 'seller_zainab_electronics',
-          isNegotiable: false,
-          visibility: ListingVisibility.shopOnly,
-          shopId: 'shop_demo_1',
-          condition: 'Used',
-          brand: 'Apple',
-        ),
-        const ListingItem(
-          id: 'shop_demo_prod_2',
-          title: 'Dell Latitude 7420 Core i7 11th Gen',
-          pricePkr: 118000,
-          category: 'Electronics',
-          province: 'Khyber Pakhtunkhwa',
-          district: 'Lakki Marwat',
-          area: 'Main Bazar',
-          timeAgo: '2h ago',
-          postedLabel: 'Shop Product',
-          description: '16GB RAM, 512GB NVMe SSD, 1-month shop warranty.',
-          sellerName: 'Zainab Mobile & Tech',
-          sellerPhone: '0301-5551122',
-          sellerSince: 'Shop',
-          images: ['assets/images/banners/banner_electronics.jpg'],
-          ownerId: 'seller_zainab_electronics',
-          isNegotiable: false,
-          visibility: ListingVisibility.shopOnly,
-          shopId: 'shop_demo_1',
-          condition: 'Used',
-          brand: 'Dell',
-        ),
-        const ListingItem(
-          id: 'shop_demo_prod_3',
-          title: 'Air Zoom Running Sneakers — All Sizes',
-          pricePkr: 6500,
-          category: 'Shoes',
-          province: 'Punjab',
-          district: 'Lahore',
-          area: 'Liberty Market',
-          timeAgo: '3h ago',
-          postedLabel: 'Shop Product',
-          description: 'Lightweight breathable sole, fresh stock.',
-          sellerName: 'Khan Style Studio',
-          sellerPhone: '0321-4447788',
-          sellerSince: 'Shop',
-          images: ['assets/images/products/shoes_sneakers.jpg'],
-          ownerId: 'seller_khan_fashion',
-          isNegotiable: false,
-          visibility: ListingVisibility.shopOnly,
-          shopId: 'shop_demo_2',
-          condition: 'New',
-          brand: 'Nike',
-        ),
-        const ListingItem(
-          id: 'shop_demo_prod_4',
-          title: 'Premium Cotton Kurta — Summer Edition',
-          pricePkr: 3800,
-          category: 'Clothing',
-          province: 'Punjab',
-          district: 'Lahore',
-          area: 'Liberty Market',
-          timeAgo: '4h ago',
-          postedLabel: 'Shop Product',
-          description: 'Stitched fine cotton fabric in 4 colors.',
-          sellerName: 'Khan Style Studio',
-          sellerPhone: '0321-4447788',
-          sellerSince: 'Shop',
-          images: ['assets/images/categories/cat_clothing.jpg'],
-          ownerId: 'seller_khan_fashion',
-          isNegotiable: false,
-          visibility: ListingVisibility.shopOnly,
-          shopId: 'shop_demo_2',
-          condition: 'New',
-        ),
-        const ListingItem(
-          id: 'shop_demo_prod_5',
-          title: 'L-Shape Velvet Corner Sofa Set',
-          pricePkr: 95000,
-          category: 'Furniture',
-          province: 'Khyber Pakhtunkhwa',
-          district: 'Peshawar',
-          area: 'University Road',
-          timeAgo: '5h ago',
-          postedLabel: 'Shop Product',
-          description: 'Solid sheesham frame with washable cushions.',
-          sellerName: 'Marwat Home Decor',
-          sellerPhone: '0333-9992211',
-          sellerSince: 'Shop',
-          images: ['assets/images/banners/banner_furniture.jpg'],
-          ownerId: 'seller_marwat_home',
-          isNegotiable: false,
-          visibility: ListingVisibility.shopOnly,
-          shopId: 'shop_demo_3',
-          condition: 'New',
-        ),
-      ];
+  ListingItem _listingFromBackendJson(Map<String, dynamic> j) {
+    final imagesRaw = (j['images'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map((img) => (img['url'] as String?) ?? '')
+        .where((u) => u.isNotEmpty)
+        .toList();
+    final seller = j['seller'] as Map<String, dynamic>? ?? const {};
+    final categoryObj = j['category'] as Map<String, dynamic>? ?? const {};
+    final subcategoryObj = j['subcategory'] as Map<String, dynamic>? ?? const {};
+    final statusStr = ((j['status'] as String?) ?? 'APPROVED').toUpperCase();
+    final visStr = ((j['visibility'] as String?) ?? 'MARKETPLACE').toUpperCase();
+    final createdStr = (j['createdAt'] as String?) ?? '';
 
-  List<ChatThread> _initialChats() {
-    final listings = _initialListings();
-    return [
-      ChatThread(
-        id: 'chat_cg125',
-        peerName: 'Tariq Mahmood',
-        lastMessage: 'Is the Honda CG 125 still available?',
-        time: '10:42 AM',
-        unreadCount: 2,
-        listing: listings[0],
-        messages: const [
-          ChatMessage(
-            text: 'Assalam-o-Alaikum, is the Honda CG 125 still available?',
-            time: '10:38 AM',
-            isMe: true,
-          ),
-          ChatMessage(
-            text:
-                'Wa-Alaikum-Assalam. Yes, it is available in Lakki City. You can visit after 4 PM to check it.',
-            time: '10:40 AM',
-            isMe: false,
-          ),
-          ChatMessage(
-            text: 'Thank you! Is the price slightly negotiable on the spot?',
-            time: '10:42 AM',
-            isMe: true,
-          ),
-        ],
-      ),
-      ChatThread(
-        id: 'chat_a54',
-        peerName: 'Sadia Nawaz',
-        lastMessage: 'Yes, box and original charger are included.',
-        time: 'Yesterday',
-        unreadCount: 0,
-        listing: listings[2],
-        messages: const [
-          ChatMessage(
-            text: 'Does it come with original box and charger?',
-            time: 'Yesterday',
-            isMe: true,
-          ),
-          ChatMessage(
-            text: 'Yes, box and original charger are included.',
-            time: 'Yesterday',
-            isMe: false,
-          ),
-        ],
-      ),
-      ChatThread(
-        id: 'chat_tractor',
-        peerName: 'Bilal Khan',
-        lastMessage: 'You can inspect the tractor in Serai Naurang.',
-        time: 'Dec 4',
-        unreadCount: 0,
-        listing: listings[1],
-        messages: const [
-          ChatMessage(
-            text: 'Where can I inspect the tractor?',
-            time: 'Dec 4',
-            isMe: true,
-          ),
-          ChatMessage(
-            text: 'You can inspect the tractor in Serai Naurang.',
-            time: 'Dec 4',
-            isMe: false,
-          ),
-        ],
-      ),
-    ];
+    return ListingItem(
+      id: (j['id'] as String?) ?? '',
+      title: (j['title'] as String?) ?? '',
+      titleUr: j['titleUr'] as String?,
+      pricePkr: (j['price'] as num?)?.toInt() ?? 0,
+      category: (categoryObj['name'] as String?) ?? 'Other',
+      subcategory: subcategoryObj['name'] as String?,
+      province: (j['province'] as String?) ?? 'Khyber Pakhtunkhwa',
+      district: (j['district'] as String?) ?? 'Lakki Marwat',
+      area: (j['area'] as String?) ?? '',
+      timeAgo: createdStr.length >= 10 ? createdStr.substring(0, 10) : 'Recent',
+      postedLabel: visStr == 'SHOP_ONLY' ? 'Shop Product' : 'Marketplace',
+      description: (j['description'] as String?) ?? '',
+      descriptionUr: j['descriptionUr'] as String?,
+      sellerName: (seller['name'] as String?) ?? 'Seller',
+      sellerPhone:
+          (j['contactPhone'] as String?) ?? (seller['phone'] as String?) ?? '',
+      whatsappPhone: j['whatsappPhone'] as String?,
+      sellerSince: 'Member',
+      images: imagesRaw,
+      videoUrl: j['videoUrl'] as String?,
+      ownerId: (j['sellerId'] as String?) ?? '',
+      isFeatured: j['isFeatured'] == true,
+      isNegotiable: j['isNegotiable'] == true,
+      condition: (j['condition'] as String?) ?? 'Used',
+      brand: j['brand'] as String?,
+      shopId: j['shopId'] as String?,
+      visibility: visStr == 'SHOP_ONLY'
+          ? ListingVisibility.shopOnly
+          : ListingVisibility.marketplace,
+      status: switch (statusStr) {
+        'PENDING' => PostStatus.pendingApproval,
+        'PENDING_PAYMENT' => PostStatus.pendingPayment,
+        'REJECTED' => PostStatus.rejected,
+        'SOLD' => PostStatus.sold,
+        'PAUSED' => PostStatus.deactivated,
+        _ => PostStatus.active,
+      },
+      viewsCount: (j['viewsCount'] as num?)?.toInt() ?? 0,
+    );
   }
 
-  List<AppNotification> _initialNotifications() {
-    return const [
-      AppNotification(
-        id: 'n1',
-        title: 'New message from Tariq Mahmood',
-        body: '"Is the Honda CG 125 still available?"',
-        time: '5 mins ago',
-        kind: NotificationKind.message,
-        isUnread: true,
-      ),
-      AppNotification(
-        id: 'n2',
-        title: 'Post approved',
-        body:
-            'Your listing "Suzuki Alto VXL 2022" is now Active and visible across Pakistan.',
-        time: '2 hours ago',
-        kind: NotificationKind.approved,
-      ),
-      AppNotification(
-        id: 'n3',
-        title: 'Payment confirmed',
-        body:
-            'Admin verified your Rs. 50 WhatsApp payment for "Massey Ferguson 240 Tractor".',
-        time: 'Yesterday',
-        kind: NotificationKind.payment,
-      ),
-      AppNotification(
-        id: 'n4',
-        title: 'Post rejected',
-        body:
-            '"Used iPhone 13" needs clearer photos showing the device screen. Edit and resubmit.',
-        time: 'Dec 4',
-        kind: NotificationKind.rejected,
-      ),
-      AppNotification(
-        id: 'n5',
-        title: 'Account updated',
-        body: 'Your WhatsApp contact number was updated successfully.',
-        time: 'Dec 2',
-        kind: NotificationKind.account,
-      ),
-    ];
+  ShopModel _shopFromBackendJson(Map<String, dynamic> j) {
+    final owner = j['owner'] as Map<String, dynamic>? ?? const {};
+    final approvalStr = ((j['approvalStatus'] as String?) ?? 'APPROVED').toUpperCase();
+    final subStr = ((j['subscriptionStatus'] as String?) ?? 'ACTIVE').toUpperCase();
+    final verStr = ((j['verificationStatus'] as String?) ?? 'NOT_SUBMITTED').toUpperCase();
+    final createdMs =
+        DateTime.tryParse((j['createdAt'] as String?) ?? '')?.millisecondsSinceEpoch ??
+            DateTime.now().millisecondsSinceEpoch;
+    final subStartMs =
+        DateTime.tryParse((j['subscriptionStartsAt'] as String?) ?? '')
+            ?.millisecondsSinceEpoch;
+    final subExpMs =
+        DateTime.tryParse((j['subscriptionExpiresAt'] as String?) ?? '')
+            ?.millisecondsSinceEpoch;
+
+    return ShopModel(
+      id: (j['id'] as String?) ?? '',
+      ownerId: (j['ownerId'] as String?) ?? '',
+      ownerName: (owner['name'] as String?) ?? 'Shop Owner',
+      name: (j['name'] as String?) ?? '',
+      category: (j['category'] as String?) ?? 'General',
+      city: (j['city'] as String?) ?? 'Lakki Marwat',
+      address: j['address'] as String?,
+      description: (j['description'] as String?) ?? '',
+      contactNumber: (j['contactNumber'] as String?) ?? '',
+      logoImage: (j['logoUrl'] as String?) ?? '',
+      coverImage: (j['coverUrl'] as String?) ?? '',
+      approvalStatus: switch (approvalStr) {
+        'PENDING' => ShopApprovalStatus.pending,
+        'REJECTED' => ShopApprovalStatus.rejected,
+        _ => ShopApprovalStatus.approved,
+      },
+      subscriptionStatus: switch (subStr) {
+        'PENDING' => ShopSubscriptionStatus.pending,
+        'EXPIRED' => ShopSubscriptionStatus.expired,
+        'SUSPENDED' => ShopSubscriptionStatus.suspended,
+        'REJECTED' => ShopSubscriptionStatus.rejected,
+        _ => ShopSubscriptionStatus.active,
+      },
+      subscriptionStartedAtMs: subStartMs,
+      subscriptionExpiresAtMs: subExpMs,
+      isVerified: j['isVerified'] == true,
+      verificationStatus: switch (verStr) {
+        'PENDING' => ShopVerificationStatus.pending,
+        'VERIFIED' => ShopVerificationStatus.verified,
+        'REJECTED' => ShopVerificationStatus.rejected,
+        _ => ShopVerificationStatus.notSubmitted,
+      },
+      createdAtMs: createdMs,
+    );
   }
+
+  List<ListingItem> _initialListings() => <ListingItem>[];
+
+  List<ChatThread> _initialChats() => <ChatThread>[];
+
+  List<AppNotification> _initialNotifications() => <AppNotification>[];
 
   // ---------------------------------------------------------------------------
   // Shop Marketplace
@@ -2991,31 +2930,7 @@ class AppState extends ChangeNotifier {
     return const BackendActionResult(success: true);
   }
 
-  List<ShopReview> _initialShopReviews() {
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-    return [
-      ShopReview(
-        id: 'rev_demo_1',
-        shopId: 'shop_demo_1',
-        reviewerId: 'buyer_ahmad',
-        reviewerName: 'Ahmad Khan',
-        rating: 5,
-        comment: 'Original PTA-approved phone and fast delivery. Recommended!',
-        productTitle: 'Samsung Galaxy A54 5G 256GB PTA Approved',
-        createdAtMs: nowMs - 2 * Duration.millisecondsPerDay,
-      ),
-      ShopReview(
-        id: 'rev_demo_2',
-        shopId: 'shop_demo_2',
-        reviewerId: 'buyer_sana',
-        reviewerName: 'Sana Ullah',
-        rating: 4,
-        comment: 'Good quality sneakers, exact same size as shown.',
-        productTitle: 'Nike Running Sneakers Size 42',
-        createdAtMs: nowMs - 4 * Duration.millisecondsPerDay,
-      ),
-    ];
-  }
+  List<ShopReview> _initialShopReviews() => <ShopReview>[];
 
   BackendActionResult updateShop({
     required String shopId,
@@ -3572,76 +3487,7 @@ class AppState extends ChangeNotifier {
     return newThread.id;
   }
 
-  List<ShopModel> _initialShops() {
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final demoExpiryMs = nowMs + 25 * Duration.millisecondsPerDay;
-    return [
-      ShopModel(
-        id: 'shop_demo_1',
-        ownerId: 'seller_zainab_electronics',
-        ownerName: 'Zainab Mobile Hub',
-        name: 'Zainab Mobile & Tech',
-        category: 'Electronics',
-        city: 'Lakki Marwat',
-        address: 'Main Bazar, Lakki City',
-        description:
-            'PTA-approved smartphones, laptops, and original accessories.',
-        contactNumber: '0301-5551122',
-        logoImage: 'assets/images/products/mobile_a54.jpg',
-        coverImage: 'assets/images/banners/banner_electronics.jpg',
-        linkedListingIds: const ['a54', 'laptop_hp'],
-        approvalStatus: ShopApprovalStatus.approved,
-        subscriptionStatus: ShopSubscriptionStatus.active,
-        subscriptionStartedAtMs: nowMs,
-        subscriptionExpiresAtMs: demoExpiryMs,
-        isVerified: true,
-        verificationStatus: ShopVerificationStatus.verified,
-        createdAtMs: 1700000100000,
-      ),
-      ShopModel(
-        id: 'shop_demo_2',
-        ownerId: 'seller_khan_fashion',
-        ownerName: 'Khan Footwear & Style',
-        name: 'Khan Style Studio',
-        category: 'Fashion',
-        city: 'Lahore',
-        address: 'Liberty Market, Gulberg',
-        description:
-            'Quality sneakers, eastern wear, and everyday fashion essentials.',
-        contactNumber: '0321-4447788',
-        logoImage: 'assets/images/products/shoes_sneakers.jpg',
-        coverImage: 'assets/images/categories/cat_clothing.jpg',
-        linkedListingIds: const ['shoes_nike', 'kurta_cotton'],
-        approvalStatus: ShopApprovalStatus.approved,
-        subscriptionStatus: ShopSubscriptionStatus.active,
-        subscriptionStartedAtMs: nowMs,
-        subscriptionExpiresAtMs: demoExpiryMs,
-        isVerified: false,
-        createdAtMs: 1700000050000,
-      ),
-      ShopModel(
-        id: 'shop_demo_3',
-        ownerId: 'seller_marwat_home',
-        ownerName: 'Marwat Home Living',
-        name: 'Marwat Home Decor',
-        category: 'Home',
-        city: 'Peshawar',
-        address: 'University Road, Peshawar',
-        description: 'Modern wooden furniture and home decor items.',
-        contactNumber: '0333-9992211',
-        logoImage: 'assets/images/banners/banner_furniture.jpg',
-        coverImage: 'assets/images/products/property_house.jpg',
-        linkedListingIds: const ['sofa_5seater'],
-        approvalStatus: ShopApprovalStatus.approved,
-        subscriptionStatus: ShopSubscriptionStatus.active,
-        subscriptionStartedAtMs: nowMs,
-        subscriptionExpiresAtMs: demoExpiryMs,
-        isVerified: true,
-        verificationStatus: ShopVerificationStatus.verified,
-        createdAtMs: 1700000020000,
-      ),
-    ];
-  }
+  List<ShopModel> _initialShops() => <ShopModel>[];
 
   // -------------------------------------------------------------------------
   // Shop Follow / Unfollow, Owner Replies, Shop Reporting

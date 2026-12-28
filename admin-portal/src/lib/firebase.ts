@@ -1,11 +1,16 @@
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import {
+  EmailAuthProvider,
   getAuth,
   GoogleAuthProvider,
+  reauthenticateWithCredential,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   onAuthStateChanged,
+  updatePassword,
+  updateProfile,
   type Auth,
   type User,
 } from 'firebase/auth';
@@ -34,10 +39,15 @@ if (isFirebaseConfigured) {
 
 export {
   auth,
+  EmailAuthProvider,
   GoogleAuthProvider,
+  reauthenticateWithCredential,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   onAuthStateChanged,
+  updatePassword,
+  updateProfile,
   type User,
 };

@@ -159,6 +159,21 @@ export const adminApi = {
     );
   },
 
+  async createUser(body: {
+    name: string;
+    email: string;
+    password: string;
+    phone?: string;
+    role: string;
+    isVerified?: boolean;
+  }) {
+    return request<AdminUser>('POST', '/api/v1/admin/users', body);
+  },
+
+  async updateMyProfile(body: { name: string }) {
+    return request<unknown>('PATCH', '/api/v1/users/me', body);
+  },
+
   async updateUserStatus(
     id: string,
     payload: { status: string; reason?: string },

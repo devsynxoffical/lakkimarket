@@ -6,13 +6,35 @@ import { usePreferences } from '../context/PreferencesContext';
 import { useToast } from '../context/ToastContext';
 
 export function LoginPage() {
-  const { loginWithEmail, loginWithGoogle, firebaseReady } = useAuth();
+  const { loginWithEmail, loginWithGoogle, sendResetEmail, firebaseReady } = useAuth();
   const { isDark, isUrdu, toggleTheme, toggleLang, t } = usePreferences();
   const { notify } = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [resetMode, setResetMode] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetSent, setResetSent] = useState(false);
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await sendResetEmail(resetEmail);
+      setResetSent(true);
+      notify(
+        isUrdu
+          ? 'پاس ورڈ ری سیٹ لنک آپ کے ای میل پر بھیج دیا گیا ہے۔'
+          : 'Password reset link sent to your email. Check your inbox & spam folder.',
+        'success',
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to send reset link', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -134,88 +156,169 @@ export function LoginPage() {
             </div>
           </div>
 
-          <h1 className="text-2xl font-bold text-[#111315] tracking-tight">
-            Admin Sign in
-          </h1>
-          <p className="text-[13px] text-[#5B616A] mt-1 mb-6">
-            Enter your administrator credentials to continue.
-          </p>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-[#272B30] mb-1.5">
-                Email address
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-[#8E95A0] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@lakkimarket.pk"
-                  className="w-full pl-9 pr-3.5 py-2.5 rounded-lg border border-[#D4D7D0] text-sm focus:outline-none focus:border-[#176B45] focus:ring-2 focus:ring-[#176B45]/12"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[#272B30] mb-1.5">
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-[#8E95A0] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full pl-9 pr-10 py-2.5 rounded-lg border border-[#D4D7D0] text-sm focus:outline-none focus:border-[#176B45] focus:ring-2 focus:ring-[#176B45]/12"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-[#8E95A0] hover:text-[#111315] transition-colors cursor-pointer"
-                >
-                  {showPassword ? (
-                    <EyeOff className="w-4 h-4" />
-                  ) : (
-                    <Eye className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full py-2.5 rounded-lg bg-[#176B45] hover:bg-[#115234] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              {busy ? 'Signing in...' : 'Sign in'}
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </form>
-
-          {firebaseReady && (
+          {resetMode ? (
             <>
-              <div className="relative my-5">
-                <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-[#E5E6E1]" />
+              <h1 className="text-2xl font-bold text-[#111315] tracking-tight">
+                {isUrdu ? 'پاس ورڈ ری سیٹ کریں' : 'Reset Password'}
+              </h1>
+              <p className="text-[13px] text-[#5B616A] mt-1 mb-6">
+                {isUrdu
+                  ? 'اپنا رجسٹرڈ ایڈمن ای میل درج کریں۔ ہم آپ کو نیا پاس ورڈ سیٹ کرنے کا لنک بھیجیں گے۔'
+                  : 'Enter your registered admin email. We will send you a link to set a new password.'}
+              </p>
+
+              <form onSubmit={handleResetPassword} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[#272B30] mb-1.5">
+                    {isUrdu ? 'ای میل ایڈریس' : 'Email address'}
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-[#8E95A0] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="email"
+                      required
+                      value={resetEmail}
+                      onChange={(e) => setResetEmail(e.target.value)}
+                      placeholder="lakkimarket786@gmail.com"
+                      className="w-full pl-9 pr-3.5 py-2.5 rounded-lg border border-[#D4D7D0] text-sm focus:outline-none focus:border-[#176B45] focus:ring-2 focus:ring-[#176B45]/12"
+                    />
+                  </div>
                 </div>
-                <div className="relative flex justify-center text-xs">
-                  <span className="px-3 bg-white text-[#8E95A0]">or</span>
-                </div>
-              </div>
+
+                {resetSent && (
+                  <div className="p-3 rounded-lg bg-[#EDF5F0] text-[#176B45] text-xs font-medium">
+                    {isUrdu
+                      ? 'ری سیٹ لنک بھیج دیا گیا ہے! ای میل میں لنک کھول کر نیا پاس ورڈ سیٹ کریں اور پھر سائن ان کریں۔'
+                      : 'Reset link sent! Open the link in your email to set a new password, then sign in below.'}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full py-2.5 rounded-lg bg-[#176B45] hover:bg-[#115234] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  {busy
+                    ? isUrdu
+                      ? 'بھیجا جا رہا ہے...'
+                      : 'Sending...'
+                    : isUrdu
+                      ? 'ری سیٹ لنک بھیجیں'
+                      : 'Send Reset Link'}
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </form>
 
               <button
-                onClick={handleGoogle}
-                disabled={busy}
-                className="w-full py-2.5 rounded-lg bg-white border border-[#D4D7D0] text-[#111315] font-semibold text-sm hover:bg-[#F6F6F4] transition-colors cursor-pointer"
+                type="button"
+                onClick={() => {
+                  setResetMode(false);
+                  setResetSent(false);
+                }}
+                className="w-full mt-4 py-2 text-xs font-semibold text-[#5B616A] hover:text-[#111315] cursor-pointer"
               >
-                Continue with Google
+                {isUrdu ? '← سائن ان پر واپس جائیں' : '← Back to Sign in'}
               </button>
+            </>
+          ) : (
+            <>
+              <h1 className="text-2xl font-bold text-[#111315] tracking-tight">
+                Admin Sign in
+              </h1>
+              <p className="text-[13px] text-[#5B616A] mt-1 mb-6">
+                Enter your administrator credentials to continue.
+              </p>
+
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[#272B30] mb-1.5">
+                    Email address
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-[#8E95A0] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="lakkimarket786@gmail.com"
+                      className="w-full pl-9 pr-3.5 py-2.5 rounded-lg border border-[#D4D7D0] text-sm focus:outline-none focus:border-[#176B45] focus:ring-2 focus:ring-[#176B45]/12"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-[#272B30]">
+                      Password
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetEmail(email);
+                        setResetSent(false);
+                        setResetMode(true);
+                      }}
+                      className="text-xs font-semibold text-[#176B45] hover:underline cursor-pointer"
+                    >
+                      {isUrdu ? 'پاس ورڈ بھول گئے؟' : 'Forgot password?'}
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#8E95A0] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full pl-9 pr-10 py-2.5 rounded-lg border border-[#D4D7D0] text-sm focus:outline-none focus:border-[#176B45] focus:ring-2 focus:ring-[#176B45]/12"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-[#8E95A0] hover:text-[#111315] transition-colors cursor-pointer"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full py-2.5 rounded-lg bg-[#176B45] hover:bg-[#115234] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  {busy ? 'Signing in...' : 'Sign in'}
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </form>
+
+              {firebaseReady && (
+                <>
+                  <div className="relative my-5">
+                    <div className="absolute inset-0 flex items-center">
+                      <div className="w-full border-t border-[#E5E6E1]" />
+                    </div>
+                    <div className="relative flex justify-center text-xs">
+                      <span className="px-3 bg-white text-[#8E95A0]">or</span>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={handleGoogle}
+                    disabled={busy}
+                    className="w-full py-2.5 rounded-lg bg-white border border-[#D4D7D0] text-[#111315] font-semibold text-sm hover:bg-[#F6F6F4] transition-colors cursor-pointer"
+                  >
+                    Continue with Google
+                  </button>
+                </>
+              )}
             </>
           )}
         </motion.div>

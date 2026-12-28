@@ -17,6 +17,7 @@ import { ShopService } from '../shops/shop.service';
 import { adminReviewShopVerificationSchema } from '../shops/shop.validation';
 import { AdminService } from './admin.service';
 import {
+  adminCreateUserSchema,
   adminListingsQuerySchema,
   adminLogsQuerySchema,
   adminPaymentsQuerySchema,
@@ -49,7 +50,12 @@ export function createAdminRouter(
 ): Router {
   const router = Router();
   const { requireAuth } = createAuthMiddleware({ prisma, firebaseAuth });
-  const service = new AdminService(prisma, firebaseMessaging, cloudinary);
+  const service = new AdminService(
+    prisma,
+    firebaseMessaging,
+    cloudinary,
+    firebaseAuth,
+  );
 
   router.get(
     '/health',
@@ -297,6 +303,26 @@ export function createAdminRouter(
           payload,
         );
         return sendSuccess(res, updated, 'User quota updated');
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/users',
+    requireAuth,
+    requireRole(RoleName.ADMIN, RoleName.SUPER_ADMIN),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) throw new AppError(401, 'Authentication required');
+        const payload = adminCreateUserSchema.parse(req.body ?? {});
+        const created = await service.createUserByAdmin(
+          req.authUser.id,
+          req.authUser.roles,
+          payload,
+        );
+        return sendSuccess(res, created, 'Account created successfully', 201);
       } catch (err) {
         return next(err);
       }

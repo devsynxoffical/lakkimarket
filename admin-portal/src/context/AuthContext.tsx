@@ -1,12 +1,17 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   auth,
+  EmailAuthProvider,
   GoogleAuthProvider,
   isFirebaseConfigured,
   onAuthStateChanged,
+  reauthenticateWithCredential,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
+  updateProfile,
   type User,
 } from '../lib/firebase';
 import { adminApi } from '../lib/api';
@@ -25,11 +30,17 @@ interface AuthContextValue {
   firebaseReady: boolean;
   loginWithEmail: (email: string, password: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
+  sendResetEmail: (email: string) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  updateDisplayName: (name: string) => Promise<void>;
   logout: () => Promise<void>;
   hasRole: (...roles: RoleName[]) => boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+const FORBIDDEN_MESSAGE =
+  'Access Forbidden — This account is not registered as an authorized administrator.';
 
 function formatFirebaseAuthError(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
@@ -38,12 +49,15 @@ function formatFirebaseAuthError(err: unknown): string {
     msg.includes('auth/wrong-password') ||
     msg.includes('auth/user-not-found')
   ) {
-    return 'Incorrect email or password in Firebase Auth. If this Gmail account was created via Google Sign-In, click "Continue with Google" instead.';
+    return 'Access Forbidden — Invalid credentials or unregistered administrator account.';
   }
   if (msg.includes('auth/too-many-requests')) {
-    return 'Too many failed attempts. Please wait a minute or try "Continue with Google".';
+    return 'Too many failed attempts. Please wait a minute and try again.';
   }
-  return msg || 'Sign-in failed';
+  if (msg.includes('auth/popup-closed-by-user')) {
+    return 'Google sign-in window was closed.';
+  }
+  return 'Authentication failed. Please verify your credentials.';
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -92,7 +106,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loginWithEmail = async (email: string, password: string) => {
     if (!auth) {
-      throw new Error('Firebase authentication is not configured');
+      throw new Error('Authentication service is unavailable.');
     }
 
     let cred;
@@ -110,19 +124,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email: cred.user.email || email,
         roles: health.roles as RoleName[],
       });
-    } catch (err) {
+    } catch {
       await signOut(auth).catch(() => {});
       setAdmin(null);
-      throw new Error(
-        err instanceof Error
-          ? err.message
-          : 'Access denied: This account does not have Admin privileges.',
-      );
+      throw new Error(FORBIDDEN_MESSAGE);
     }
   };
 
   const loginWithGoogle = async () => {
-    if (!auth) throw new Error('Google Sign-In is not configured');
+    if (!auth) throw new Error('Google Sign-In is unavailable.');
     const provider = new GoogleAuthProvider();
     let cred;
     try {
@@ -142,15 +152,64 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email: cred.user.email || '',
         roles: health.roles as RoleName[],
       });
-    } catch (err) {
+    } catch {
       await signOut(auth).catch(() => {});
       setAdmin(null);
+      throw new Error(FORBIDDEN_MESSAGE);
+    }
+  };
+
+  const sendResetEmail = async (email: string) => {
+    if (!auth) throw new Error('Authentication service is unavailable.');
+    const trimmed = email.trim();
+    if (!trimmed) throw new Error('Please enter your registered email address.');
+    try {
+      await sendPasswordResetEmail(auth, trimmed);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('auth/invalid-email')) {
+        throw new Error('Please enter a valid email address.');
+      }
+      throw new Error('Could not send password reset email. Please try again.');
+    }
+  };
+
+  const changePassword = async (currentPassword: string, newPassword: string) => {
+    if (!auth?.currentUser || !auth.currentUser.email) {
+      throw new Error('No active session found. Please sign in again.');
+    }
+    if (newPassword.length < 6) {
+      throw new Error('New password must be at least 6 characters.');
+    }
+    try {
+      const credential = EmailAuthProvider.credential(
+        auth.currentUser.email,
+        currentPassword,
+      );
+      await reauthenticateWithCredential(auth.currentUser, credential);
+    } catch {
       throw new Error(
-        err instanceof Error
-          ? err.message
-          : 'Access denied: This account does not have Admin privileges.',
+        'Current password is incorrect. If you signed in with Google and have not set a password yet, use "Send Password Reset Email" below.',
       );
     }
+
+    try {
+      await updatePassword(auth.currentUser, newPassword);
+    } catch {
+      throw new Error('Failed to update password. Please try again.');
+    }
+  };
+
+  const updateDisplayName = async (name: string) => {
+    const trimmed = name.trim();
+    if (trimmed.length < 2) {
+      throw new Error('Display name must be at least 2 characters.');
+    }
+    if (auth?.currentUser) {
+      await updateProfile(auth.currentUser, { displayName: trimmed }).catch(() => {});
+    }
+    await adminApi.updateMyProfile({ name: trimmed }).catch(() => {});
+    setAdmin((prev) => (prev ? { ...prev, name: trimmed } : prev));
   };
 
   const logout = async () => {
@@ -173,6 +232,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         firebaseReady: isFirebaseConfigured,
         loginWithEmail,
         loginWithGoogle,
+        sendResetEmail,
+        changePassword,
+        updateDisplayName,
         logout,
         hasRole,
       }}

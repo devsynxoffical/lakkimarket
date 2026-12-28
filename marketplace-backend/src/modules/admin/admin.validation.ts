@@ -94,6 +94,17 @@ export const updateUserRolesSchema = z
   })
   .strict();
 
+export const adminCreateUserSchema = z
+  .object({
+    name: z.string().trim().min(2).max(100),
+    email: z.string().trim().email().max(160),
+    password: z.string().min(6).max(128),
+    phone: z.string().trim().max(30).optional().nullable(),
+    role: z.nativeEnum(RoleName).default(RoleName.USER),
+    isVerified: z.boolean().optional(),
+  })
+  .strict();
+
 export const updateUserQuotaSchema = z
   .object({
     freeAdsBonus: z.coerce.number().int().min(0).max(10000).optional(),
@@ -219,6 +230,7 @@ export type BulkModerateListingsInput = z.infer<typeof bulkModerateListingsSchem
 export type AdminUsersQuery = z.infer<typeof adminUsersQuerySchema>;
 export type UpdateUserStatusInput = z.infer<typeof updateUserStatusSchema>;
 export type UpdateUserRolesInput = z.infer<typeof updateUserRolesSchema>;
+export type AdminCreateUserInput = z.infer<typeof adminCreateUserSchema>;
 export type UpdateUserQuotaInput = z.infer<typeof updateUserQuotaSchema>;
 export type AdminShopsQuery = z.infer<typeof adminShopsQuerySchema>;
 export type UpdateShopSubscriptionInput = z.infer<typeof updateShopSubscriptionSchema>;

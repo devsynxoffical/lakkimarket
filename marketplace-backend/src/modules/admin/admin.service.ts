@@ -16,7 +16,10 @@ import {
   UserStatus,
 } from '@prisma/client';
 import { CloudinaryProvider } from '../../config/cloudinary';
-import { FirebaseMessagingProvider } from '../../config/firebase';
+import {
+  FirebaseAuthProvider,
+  FirebaseMessagingProvider,
+} from '../../config/firebase';
 import { AppError } from '../../middleware/error_handler';
 import {
   getMonetizationConfig,
@@ -24,6 +27,7 @@ import {
 } from '../../utils/payment_receipt';
 import { NotificationService } from '../notifications/notification.service';
 import {
+  AdminCreateUserInput,
   AdminListingsQuery,
   AdminLogsQuery,
   AdminPaymentsQuery,
@@ -58,8 +62,115 @@ export class AdminService {
     private readonly prisma: PrismaClient,
     private readonly firebaseMessaging?: FirebaseMessagingProvider,
     private readonly cloudinary?: CloudinaryProvider,
+    private readonly firebaseAuth?: FirebaseAuthProvider,
   ) {
     this.notifications = new NotificationService(prisma, firebaseMessaging);
+  }
+
+  async createUserByAdmin(
+    actorAdminId: string,
+    actorRoles: RoleName[],
+    input: AdminCreateUserInput,
+  ) {
+    if (
+      (input.role === RoleName.SUPER_ADMIN || input.role === RoleName.ADMIN) &&
+      !actorRoles.includes(RoleName.SUPER_ADMIN)
+    ) {
+      throw new AppError(
+        403,
+        'Only a Super Admin can create Admin or Super Admin accounts',
+      );
+    }
+
+    if (!this.firebaseAuth?.createOrUpdateUser) {
+      throw new AppError(503, 'Firebase Admin SDK is not available');
+    }
+
+    const email = input.email.trim().toLowerCase();
+    const fbUser = await this.firebaseAuth.createOrUpdateUser({
+      email,
+      password: input.password,
+      displayName: input.name.trim(),
+    });
+
+    const isStaff = input.role !== RoleName.USER;
+    const existingByUid = await this.prisma.user.findUnique({
+      where: { firebaseUid: fbUser.uid },
+    });
+    const existingByEmail = await this.prisma.user.findUnique({
+      where: { email },
+    });
+
+    let user;
+    if (existingByUid) {
+      user = await this.prisma.user.update({
+        where: { id: existingByUid.id },
+        data: {
+          name: input.name.trim(),
+          email,
+          phone: input.phone ?? existingByUid.phone,
+          isVerified: input.isVerified ?? isStaff,
+          status: UserStatus.ACTIVE,
+        },
+      });
+    } else if (existingByEmail) {
+      user = await this.prisma.user.update({
+        where: { id: existingByEmail.id },
+        data: {
+          firebaseUid: fbUser.uid,
+          name: input.name.trim(),
+          phone: input.phone ?? existingByEmail.phone,
+          isVerified: input.isVerified ?? isStaff,
+          status: UserStatus.ACTIVE,
+        },
+      });
+    } else {
+      user = await this.prisma.user.create({
+        data: {
+          firebaseUid: fbUser.uid,
+          name: input.name.trim(),
+          email,
+          phone: input.phone ?? null,
+          isVerified: input.isVerified ?? isStaff,
+          emailVerified: true,
+          status: UserStatus.ACTIVE,
+        },
+      });
+    }
+
+    const roleRecord = await this.prisma.role.upsert({
+      where: { name: input.role },
+      update: {},
+      create: { name: input.role, description: `${input.role} role` },
+    });
+
+    await this.prisma.userRole.upsert({
+      where: {
+        userId_roleId: { userId: user.id, roleId: roleRecord.id },
+      },
+      update: {},
+      create: { userId: user.id, roleId: roleRecord.id },
+    });
+
+    await this.prisma.adminLog.create({
+      data: {
+        adminId: actorAdminId,
+        action: 'ADMIN_CREATE_USER',
+        targetType: 'USER',
+        targetId: user.id,
+        metadata: { email, role: input.role },
+      },
+    });
+
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      status: user.status,
+      isVerified: user.isVerified,
+      roles: [input.role],
+    };
   }
 
   async getDashboardStats() {

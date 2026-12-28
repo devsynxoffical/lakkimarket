@@ -295,23 +295,35 @@ export function AdminLayout() {
               isMini ? 'flex-col gap-2 py-2 px-1' : 'gap-2.5 p-2'
             }`}
           >
-            <div className="w-8 h-8 rounded-md bg-[#176B45] flex items-center justify-center font-bold text-xs shrink-0 text-white">
-              {(admin?.name || 'A').slice(0, 2).toUpperCase()}
-            </div>
-            {!isMini && (
-              <div className="flex-1 min-w-0">
-                <p className="text-xs font-semibold text-white truncate" data-no-translate="true">
-                  {admin?.name}
-                </p>
-                <p className="text-[10px] text-[#8E95A0] truncate">
-                  {admin?.roles.includes('SUPER_ADMIN')
-                    ? t('Super Admin')
-                    : admin?.roles.includes('ADMIN')
-                      ? t('Administrator')
-                      : t('Moderator')}
-                </p>
+            <button
+              type="button"
+              onClick={() => {
+                navigate('/profile');
+                setMobileOpen(false);
+              }}
+              title={isUrdu ? 'میرا پروفائل' : 'My Profile'}
+              className={`flex items-center flex-1 min-w-0 text-start cursor-pointer ${
+                isMini ? 'justify-center' : 'gap-2.5'
+              }`}
+            >
+              <div className="w-8 h-8 rounded-md bg-[#176B45] flex items-center justify-center font-bold text-xs shrink-0 text-white">
+                {(admin?.name || 'A').slice(0, 2).toUpperCase()}
               </div>
-            )}
+              {!isMini && (
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-semibold text-white truncate" data-no-translate="true">
+                    {admin?.name}
+                  </p>
+                  <p className="text-[10px] text-[#8E95A0] truncate">
+                    {admin?.roles.includes('SUPER_ADMIN')
+                      ? t('Super Admin')
+                      : admin?.roles.includes('ADMIN')
+                        ? t('Administrator')
+                        : t('Moderator')}
+                  </p>
+                </div>
+              )}
+            </button>
             <button
               onClick={() => void logout()}
               title={t('Sign out')}
@@ -507,7 +519,12 @@ export function AdminLayout() {
             >
               <Bell className="w-4 h-4" />
             </button>
-            <div className="text-end hidden sm:block ps-1">
+            <button
+              type="button"
+              onClick={() => navigate('/profile')}
+              title={isUrdu ? 'میرا پروفائل اور پاس ورڈ' : 'Admin Profile & Password'}
+              className="text-end hidden sm:block ps-1 hover:opacity-80 transition-opacity cursor-pointer"
+            >
               <p className="text-xs font-semibold text-[#111315] leading-tight" data-no-translate="true">
                 {admin?.name}
               </p>
@@ -518,7 +535,7 @@ export function AdminLayout() {
                   month: 'short',
                 })}
               </p>
-            </div>
+            </button>
           </div>
         </header>
 

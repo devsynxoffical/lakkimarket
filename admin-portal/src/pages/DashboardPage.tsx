@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Area,
-  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -27,16 +25,6 @@ import { usePreferences } from '../context/PreferencesContext';
 import { useToast } from '../context/ToastContext';
 import type { DashboardStats } from '../types/admin';
 import { AnimatedNumber, Button, Card, PageShell } from '../components/ui';
-
-const revenueTrend = [
-  { day: 'Mon', revenue: 1450, ads: 34 },
-  { day: 'Tue', revenue: 2100, ads: 48 },
-  { day: 'Wed', revenue: 1850, ads: 41 },
-  { day: 'Thu', revenue: 3200, ads: 62 },
-  { day: 'Fri', revenue: 4100, ads: 78 },
-  { day: 'Sat', revenue: 3750, ads: 71 },
-  { day: 'Sun', revenue: 4950, ads: 89 },
-];
 
 export function DashboardPage() {
   const { notify } = useToast();
@@ -104,6 +92,15 @@ export function DashboardPage() {
       setRunningJob(false);
     }
   };
+
+  const billingBreakdown = stats
+    ? [
+        { name: t('Verified'), count: stats.payments.verified },
+        { name: t('Pending'), count: stats.payments.pending },
+        { name: t('Shops & Subs'), count: stats.shops.active },
+        { name: t('Promotions'), count: stats.promotions.active },
+      ]
+    : [];
 
   const listingBreakdown = stats
     ? [
@@ -225,16 +222,18 @@ export function DashboardPage() {
         </div>
       </Card>
 
-      {/* Workbench: Revenue Chart (Left) + Needs Attention Queue (Right) */}
+      {/* Workbench: Live Billing Breakdown (Left) + Needs Attention Queue (Right) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <Card className="lg:col-span-2 p-5">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-sm font-bold text-[#111315]">
-                Weekly Revenue (PKR)
+                {isUrdu ? 'ادائیگیوں اور پروموشنز کا خلاصہ' : 'Payments & Promotions Summary'}
               </h2>
               <p className="text-xs text-[#6B7280]">
-                Paid ads, featured boosts &amp; monthly shop renewals
+                {isUrdu
+                  ? 'لائیو تصدیق شدہ رسیدیں، زیر التواء ادائیگیاں اور فعال بوسٹس'
+                  : 'Live verified receipts, pending payments & active boosts from database'}
               </p>
             </div>
             <span className="text-xs font-mono font-medium text-[#176B45] bg-[#EDF5F0] px-2.5 py-1 rounded-md">
@@ -245,16 +244,10 @@ export function DashboardPage() {
           </div>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={revenueTrend}>
-                <defs>
-                  <linearGradient id="emeraldMuted" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#176B45" stopOpacity={0.18} />
-                    <stop offset="95%" stopColor="#176B45" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
+              <BarChart data={billingBreakdown}>
                 <CartesianGrid strokeDasharray="2 4" stroke="#ECEEE9" vertical={false} />
-                <XAxis dataKey="day" stroke="#8E95A0" fontSize={11} tickLine={false} axisLine={false} />
-                <YAxis stroke="#8E95A0" fontSize={11} tickLine={false} axisLine={false} />
+                <XAxis dataKey="name" stroke="#8E95A0" fontSize={12} tickLine={false} axisLine={false} />
+                <YAxis allowDecimals={false} stroke="#8E95A0" fontSize={11} tickLine={false} axisLine={false} />
                 <Tooltip
                   contentStyle={{
                     borderRadius: 10,
@@ -263,15 +256,14 @@ export function DashboardPage() {
                     fontSize: 12,
                   }}
                 />
-                <Area
-                  type="monotone"
-                  dataKey="revenue"
-                  name="Revenue (PKR)"
-                  stroke="#176B45"
-                  strokeWidth={2}
-                  fill="url(#emeraldMuted)"
+                <Bar
+                  dataKey="count"
+                  name={isUrdu ? 'تعداد' : 'Count'}
+                  fill="#176B45"
+                  radius={[6, 6, 0, 0]}
+                  maxBarSize={52}
                 />
-              </AreaChart>
+              </BarChart>
             </ResponsiveContainer>
           </div>
         </Card>
