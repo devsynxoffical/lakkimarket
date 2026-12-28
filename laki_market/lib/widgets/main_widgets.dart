@@ -106,8 +106,8 @@ class LakkiTabHeader extends StatelessWidget {
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final logoImage = Image.asset(
-      AppTheme.logoAsset,
-      width: logoSize,
+      isDark ? 'assets/images/splash_logo.jpg' : AppTheme.logoAsset,
+      width: isDark ? null : logoSize,
       height: logoSize,
       fit: BoxFit.contain,
     );
@@ -129,7 +129,7 @@ class LakkiTabHeader extends StatelessWidget {
             children: [
               if (isDark)
                 Container(
-                  padding: const EdgeInsets.all(3),
+                  padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
                     color: AppColors.white,
                     borderRadius: BorderRadius.circular(8),

@@ -52,6 +52,11 @@ abstract class AuthBackendAdapter {
   });
   Future<AuthActionResult> sendPasswordResetEmail(String email);
   Future<AuthActionResult> signInWithGoogle();
+  Future<AuthActionResult> signInWithFacebook() async {
+    return const AuthActionResult.fail(
+      'Facebook Login requires a Meta App ID & Secret configured in Firebase Console.',
+    );
+  }
   Future<AuthActionResult> updateEmailWithVerification({
     required String newEmail,
     String? currentPassword,
@@ -222,6 +227,36 @@ class FirebaseAuthAdapter implements AuthBackendAdapter {
     } catch (_) {
       return const AuthActionResult.fail(
         'Google Sign-In failed. Ensure SHA-1 fingerprint is added in Firebase Console.',
+      );
+    }
+  }
+
+  @override
+  Future<AuthActionResult> signInWithFacebook() async {
+    final auth = _auth;
+    if (auth == null) {
+      return const AuthActionResult.fail(
+        'Firebase is not initialized on this device.',
+      );
+    }
+    try {
+      final provider = OAuthProvider('facebook.com')
+        ..addScope('email')
+        ..addScope('public_profile');
+      final userCred = await auth.signInWithProvider(provider);
+      final user = _fromUser(userCred.user);
+      if (user == null) {
+        return const AuthActionResult.fail('Facebook Sign-In failed.');
+      }
+      return AuthActionResult.ok(user);
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'canceled' || e.code == 'web-context-canceled') {
+        return const AuthActionResult.fail('Facebook Sign-In cancelled.');
+      }
+      return AuthActionResult.fail(_mapFirebaseError(e));
+    } catch (_) {
+      return const AuthActionResult.fail(
+        'Facebook Sign-In failed. Ensure Facebook is enabled in Firebase Console.',
       );
     }
   }
@@ -502,11 +537,8 @@ class AuthService {
 
   Future<AuthActionResult> signInWithGoogle() => _adapter.signInWithGoogle();
 
-  Future<AuthActionResult> signInWithFacebook() async {
-    return const AuthActionResult.fail(
-      'Facebook Login requires a Meta App ID & Secret configured in Firebase Console.',
-    );
-  }
+  Future<AuthActionResult> signInWithFacebook() =>
+      _adapter.signInWithFacebook();
 
   Future<AuthActionResult> updateEmailWithVerification({
     required String newEmail,

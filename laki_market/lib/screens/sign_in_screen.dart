@@ -88,8 +88,14 @@ class _SignInScreenState extends State<SignInScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final onSurface = Theme.of(context).colorScheme.onSurface;
     final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
+    final logoImage = Image.asset(
+      isDark ? 'assets/images/splash_logo.jpg' : 'assets/images/logo.png',
+      height: isDark ? 118 : 140,
+      fit: BoxFit.contain,
+    );
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.systemUiOverlayStyleFor(context),
@@ -139,12 +145,19 @@ class _SignInScreenState extends State<SignInScreen> {
                     Center(
                       child: Column(
                         children: [
-                          Image.asset(
-                            'assets/images/logo.png',
-                            height: 140,
-                            fit: BoxFit.contain,
-                          ),
-                          const SizedBox(height: 4),
+                          if (isDark)
+                            Container(
+                              width: 148,
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: AppColors.white,
+                                borderRadius: BorderRadius.circular(28),
+                              ),
+                              child: logoImage,
+                            )
+                          else
+                            logoImage,
+                          const SizedBox(height: 6),
                           Text(
                             'Buy and sell with confidence',
                             textAlign: TextAlign.center,

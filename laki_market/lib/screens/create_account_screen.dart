@@ -66,8 +66,14 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final onSurface = Theme.of(context).colorScheme.onSurface;
     final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
+    final logoImage = Image.asset(
+      isDark ? 'assets/images/splash_logo.jpg' : 'assets/images/logo.png',
+      height: isDark ? 114 : 138,
+      fit: BoxFit.contain,
+    );
 
     InputDecoration pillDecoration({
       required String hint,
@@ -147,12 +153,19 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                         Center(
                           child: Column(
                             children: [
-                              Image.asset(
-                                'assets/images/logo.png',
-                                height: 138,
-                                fit: BoxFit.contain,
-                              ),
-                              const SizedBox(height: 4),
+                              if (isDark)
+                                Container(
+                                  width: 144,
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.white,
+                                    borderRadius: BorderRadius.circular(28),
+                                  ),
+                                  child: logoImage,
+                                )
+                              else
+                                logoImage,
+                              const SizedBox(height: 6),
                               Text(
                                 'Join Pakistan\'s Trusted Marketplace',
                                 textAlign: TextAlign.center,
