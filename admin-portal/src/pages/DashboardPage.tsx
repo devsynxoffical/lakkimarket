@@ -45,10 +45,19 @@ export function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [runningJob, setRunningJob] = useState(false);
 
-  const load = async () => {
+  const load = async (manual = false) => {
     setLoading(true);
+    const startedAt = Date.now();
     try {
       const data = await adminApi.getDashboard();
+      if (manual) {
+        const elapsed = Date.now() - startedAt;
+        if (elapsed < 500) {
+          await new Promise((r) => setTimeout(r, 500 - elapsed));
+        }
+        window.dispatchEvent(new Event('admin:counts-changed'));
+        notify(isUrdu ? 'ڈیش بورڈ تازہ ہو گیا' : 'Overview refreshed', 'success');
+      }
       setStats(data);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to load overview', 'error');
@@ -58,18 +67,37 @@ export function DashboardPage() {
   };
 
   useEffect(() => {
-    void load();
+    void load(false);
   }, []);
 
   const handleRunExpiry = async () => {
     setRunningJob(true);
+    const startedAt = Date.now();
     try {
       const res = await adminApi.runExpiryChecks();
-      notify(
-        `Expiry check completed: ${res.expiredCount ?? 0} shops, ${res.expiredListingsCount ?? 0} listings, ${res.expiredPromotionsCount ?? 0} promotions.`,
-        'success',
-      );
-      void load();
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < 450) {
+        await new Promise((r) => setTimeout(r, 450 - elapsed));
+      }
+      const shops = res.expiredCount ?? 0;
+      const listings = res.expiredListingsCount ?? 0;
+      const promos = res.expiredPromotionsCount ?? 0;
+      if (shops + listings + promos === 0) {
+        notify(
+          isUrdu
+            ? 'میعاد چیک مکمل: تمام فعال دکانیں، اشتہارات اور پروموشنز درست ہیں (0 ختم شدہ)۔'
+            : 'Expiry check completed: all active shops, listings & promotions are valid (0 expired).',
+          'success',
+        );
+      } else {
+        notify(
+          isUrdu
+            ? `میعاد چیک مکمل: ${shops} دکانیں، ${listings} اشتہارات، ${promos} پروموشنز ختم قرار دیے گئے۔`
+            : `Expiry check completed: ${shops} shops, ${listings} listings, ${promos} promotions marked expired.`,
+          'success',
+        );
+      }
+      void load(false);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Expiry check failed', 'error');
     } finally {
@@ -131,12 +159,12 @@ export function DashboardPage() {
       subtitle="Marketplace activity, pending verifications, and PKR billing summary."
       actions={
         <>
-          <Button variant="outline" onClick={() => void load()} disabled={loading}>
+          <Button variant="outline" onClick={() => void load(true)} disabled={loading}>
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
           <Button variant="dark" onClick={handleRunExpiry} disabled={runningJob}>
-            <Clock className="w-3.5 h-3.5" />
+            <Clock className={`w-3.5 h-3.5 ${runningJob ? 'animate-spin' : ''}`} />
             {runningJob ? 'Running...' : 'Run Expiry Check'}
           </Button>
         </>
