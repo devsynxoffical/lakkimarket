@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Lock,
   Search,
   Shield,
   ShieldPlus,
@@ -335,54 +336,70 @@ export function UsersPage() {
                     </td>
                     <td className="p-4">
                       <div className="flex items-center justify-end gap-1.5">
-                        {u.status !== 'ACTIVE' ? (
-                          <button
-                            onClick={() => handleStatus(u.id, 'ACTIVE')}
-                            title="Activate"
-                            className="p-1.5 rounded-lg text-emerald-700 hover:bg-emerald-50"
+                        {u.roles.includes('SUPER_ADMIN') ? (
+                          <span
+                            title={
+                              isUrdu
+                                ? 'محفوظ سپر ایڈمن اکاؤنٹ (حذف یا معطل نہیں ہو سکتا)'
+                                : 'Protected Super Admin (cannot be deleted or suspended)'
+                            }
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-[#F4F5F2] text-[#5B616A] border border-[#E5E6E1]"
                           >
-                            <CheckCircle2 className="w-4 h-4" />
-                          </button>
+                            <Lock className="w-3 h-3" />
+                            {isUrdu ? 'محفوظ' : 'Protected'}
+                          </span>
                         ) : (
-                          <button
-                            onClick={() => handleStatus(u.id, 'SUSPENDED')}
-                            title="Suspend"
-                            className="p-1.5 rounded-lg text-[#c81010] hover:bg-red-50"
-                          >
-                            <Ban className="w-4 h-4" />
-                          </button>
+                          <>
+                            {u.status !== 'ACTIVE' ? (
+                              <button
+                                onClick={() => handleStatus(u.id, 'ACTIVE')}
+                                title="Activate"
+                                className="p-1.5 rounded-lg text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => handleStatus(u.id, 'SUSPENDED')}
+                                title="Suspend"
+                                className="p-1.5 rounded-lg text-[#c81010] hover:bg-red-50 cursor-pointer"
+                              >
+                                <Ban className="w-4 h-4" />
+                              </button>
+                            )}
+                            <button
+                              onClick={() => {
+                                setQuotaTarget(u);
+                                setBonusAds(String(u.freeAdsBonus ?? 0));
+                                setUsedAds(String(u.freeAdsUsed ?? 0));
+                                setIsVerified(u.isVerified);
+                              }}
+                              title="Quota & Verification"
+                              className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
+                            >
+                              <Sliders className="w-4 h-4" />
+                            </button>
+                            {hasRole('SUPER_ADMIN') && (
+                              <button
+                                onClick={() => {
+                                  setRoleTarget(u);
+                                  setSelectedRoles([...u.roles]);
+                                }}
+                                title="Assign Roles"
+                                className="p-1.5 rounded-lg text-[#176b45] hover:bg-emerald-50 cursor-pointer"
+                              >
+                                <Shield className="w-4 h-4" />
+                              </button>
+                            )}
+                            <button
+                              onClick={() => handleDelete(u.id)}
+                              title="Delete User"
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-[#c81010] hover:bg-red-50 cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </>
                         )}
-                        <button
-                          onClick={() => {
-                            setQuotaTarget(u);
-                            setBonusAds(String(u.freeAdsBonus ?? 0));
-                            setUsedAds(String(u.freeAdsUsed ?? 0));
-                            setIsVerified(u.isVerified);
-                          }}
-                          title="Quota & Verification"
-                          className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100"
-                        >
-                          <Sliders className="w-4 h-4" />
-                        </button>
-                        {hasRole('SUPER_ADMIN') && (
-                          <button
-                            onClick={() => {
-                              setRoleTarget(u);
-                              setSelectedRoles([...u.roles]);
-                            }}
-                            title="Assign Roles"
-                            className="p-1.5 rounded-lg text-[#176b45] hover:bg-emerald-50"
-                          >
-                            <Shield className="w-4 h-4" />
-                          </button>
-                        )}
-                        <button
-                          onClick={() => handleDelete(u.id)}
-                          title="Delete User"
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-[#c81010] hover:bg-red-50"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
                       </div>
                     </td>
                   </tr>
