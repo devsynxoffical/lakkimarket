@@ -25,16 +25,49 @@ class MainShellScreen extends StatefulWidget {
   State<MainShellScreen> createState() => _MainShellScreenState();
 }
 
-class _MainShellScreenState extends State<MainShellScreen> {
+class _MainShellScreenState extends State<MainShellScreen>
+    with WidgetsBindingObserver {
+  static const _feedRefreshInterval = Duration(seconds: 30);
+
   late int _currentIndex = widget.initialIndex;
   DateTime? _lastBackPressedAt;
   Timer? _exitResetTimer;
+  Timer? _feedRefreshTimer;
   Brightness? _lastBrightness;
 
   bool get _canExitOnBack {
     if (_currentIndex != 0 || _lastBackPressedAt == null) return false;
     return DateTime.now().difference(_lastBackPressedAt!) <
         const Duration(seconds: 2);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _startFeedRefreshTimer();
+  }
+
+  void _startFeedRefreshTimer() {
+    _feedRefreshTimer?.cancel();
+    _feedRefreshTimer = Timer.periodic(
+      _feedRefreshInterval,
+      (_) => _refreshFeed(),
+    );
+  }
+
+  void _refreshFeed() {
+    if (mounted) unawaited(AppScope.of(context).refreshListings());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshFeed();
+      _startFeedRefreshTimer();
+    } else if (state == AppLifecycleState.paused) {
+      _feedRefreshTimer?.cancel();
+    }
   }
 
   @override
@@ -47,6 +80,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _feedRefreshTimer?.cancel();
     _exitResetTimer?.cancel();
     super.dispose();
   }
@@ -88,6 +123,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
       return;
     }
     setState(() => _currentIndex = index);
+    if (index == 0) _refreshFeed();
   }
 
   @override

@@ -379,6 +379,23 @@ test('Phase 5: Listing image upload, limits, validation, reorder, delete, avatar
     );
     assert.equal(spoofRes.status, 400);
 
+    // 3b. Generic MIME sent by the mobile app is still signature-checked -> 400
+    const genericSpoofForm = new FormData();
+    genericSpoofForm.append(
+      'images',
+      new Blob([FAKE_IMAGE], { type: 'application/octet-stream' }),
+      'spoof.jpg',
+    );
+    const genericSpoofRes = await fetch(
+      `${baseUrl}/api/v1/listings/${mockDb.listingId}/images`,
+      {
+        method: 'POST',
+        headers: { Authorization: 'Bearer owner-token' },
+        body: genericSpoofForm,
+      },
+    );
+    assert.equal(genericSpoofRes.status, 400);
+
     // 4. Oversized file (>5MB) -> 413
     const hugeBuffer = Buffer.alloc(5 * 1024 * 1024 + 64, 0xff);
     hugeBuffer[0] = 0xff;
@@ -409,7 +426,8 @@ test('Phase 5: Listing image upload, limits, validation, reorder, delete, avatar
     );
     validForm.append(
       'images',
-      new Blob([VALID_JPEG], { type: 'image/jpeg' }),
+      // Same content type the mobile app sends
+      new Blob([VALID_JPEG], { type: 'application/octet-stream' }),
       'two.jpg',
     );
     validForm.append('mainIndex', '1');

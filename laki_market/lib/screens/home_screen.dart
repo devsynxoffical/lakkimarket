@@ -964,7 +964,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 }
                 return false;
               },
+              child: RefreshIndicator(
+              onRefresh: state.refreshListings,
               child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 if (_searchQuery.trim().isEmpty &&
                     state.activeBanners.isNotEmpty)
@@ -1365,6 +1368,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                 ],
               ],
+            ),
             ),
             ),
           ),

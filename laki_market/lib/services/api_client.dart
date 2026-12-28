@@ -99,6 +99,21 @@ class ApiClient {
 
   Future<ApiResponse> delete(String path) => request('DELETE', path);
 
+  /// The backend validates uploads by MIME type, so label each file correctly.
+  static String _contentTypeFor(String filename) {
+    return switch (filename.split('.').last.toLowerCase()) {
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      'mp4' => 'video/mp4',
+      'mov' => 'video/quicktime',
+      'webm' => 'video/webm',
+      'm4v' => 'video/x-m4v',
+      '3gp' => 'video/3gpp',
+      _ => 'application/octet-stream',
+    };
+  }
+
   /// Uploads a local watermarked image/video or private verification file via
   /// multipart/form-data to the backend upload route.
   Future<ApiResponse> uploadFiles(
@@ -145,7 +160,7 @@ class ApiClient {
         req.write(
           'Content-Disposition: form-data; name="$fieldName"; filename="$filename"\r\n',
         );
-        req.write('Content-Type: application/octet-stream\r\n\r\n');
+        req.write('Content-Type: ${_contentTypeFor(filename)}\r\n\r\n');
         req.add(bytes);
         req.write('\r\n');
       }

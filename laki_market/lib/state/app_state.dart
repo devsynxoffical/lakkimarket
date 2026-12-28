@@ -453,22 +453,7 @@ class AppState extends ChangeNotifier {
       }
 
       final listingsRes = results[3];
-      if (listingsRes.ok && listingsRes.data is Map<String, dynamic>) {
-        final rawItems =
-            (listingsRes.data as Map<String, dynamic>)['items'] as List<dynamic>? ??
-                const [];
-        final remoteListings = rawItems
-            .whereType<Map<String, dynamic>>()
-            .map(_listingFromBackendJson)
-            .toList();
-        if (remoteListings.isNotEmpty) {
-          final remoteIds = remoteListings.map((e) => e.id).toSet();
-          _listings = [
-            ...remoteListings,
-            ..._listings.where((e) => !remoteIds.contains(e.id)),
-          ];
-        }
-      }
+      _mergeRemoteListings(listingsRes);
 
       final shopsRes = results[4];
       if (shopsRes.ok && shopsRes.data is Map<String, dynamic>) {
@@ -541,6 +526,48 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       // Keep local fallback seamlessly if offline.
     }
+  }
+
+  bool _isRefreshingListings = false;
+
+  /// Re-fetches the public marketplace feed so ads approved after launch show
+  /// up on this device without restarting the app.
+  Future<void> refreshListings() async {
+    if (!BackendConfig.isApiEnabled || _isRefreshingListings) return;
+    _isRefreshingListings = true;
+    try {
+      final res = await _api.get('/api/v1/listings?limit=50');
+      if (_mergeRemoteListings(res)) notifyListeners();
+    } catch (_) {
+      // Keep the current feed if offline.
+    } finally {
+      _isRefreshingListings = false;
+    }
+  }
+
+  bool _mergeRemoteListings(ApiResponse res) {
+    if (!res.ok || res.data is! Map<String, dynamic>) return false;
+    final data = res.data as Map<String, dynamic>;
+    final remoteListings = (data['items'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(_listingFromBackendJson)
+        .toList();
+    final total =
+        ((data['pagination'] as Map<String, dynamic>?)?['total'] as num?)
+            ?.toInt();
+    // When the response holds the whole feed, server ads missing from it were
+    // sold, removed, or unapproved, so drop them here too.
+    final isWholeFeed = total != null && total <= remoteListings.length;
+    final remoteIds = remoteListings.map((e) => e.id).toSet();
+    _listings = [
+      ...remoteListings,
+      ..._listings.where(
+        (e) =>
+            !remoteIds.contains(e.id) &&
+            (!isWholeFeed || e.isShopOnly || e.id.startsWith('post_')),
+      ),
+    ];
+    return true;
   }
 
   void _applyRemoteSettings(Map<String, dynamic> map) {
@@ -2122,6 +2149,11 @@ class AppState extends ChangeNotifier {
       images: imagesRaw,
       videoUrl: j['videoUrl'] as String?,
       ownerId: (j['sellerId'] as String?) ?? '',
+      // Needed for newest-first sorting. Left unset for shop products, whose
+      // local copies already count toward the daily shop post limit.
+      createdAtMs: visStr == 'SHOP_ONLY'
+          ? 0
+          : DateTime.tryParse(createdStr)?.millisecondsSinceEpoch ?? 0,
       isFeatured: j['isFeatured'] == true,
       isNegotiable: j['isNegotiable'] == true,
       condition: (j['condition'] as String?) ?? 'Used',

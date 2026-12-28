@@ -6,7 +6,13 @@ export const MAX_LISTING_IMAGES = 15;
 export const MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB (2 min max)
 export const MAX_VIDEO_DURATION_SECONDS = 120; // 2 minutes
 
+// Released mobile app builds label every multipart file with this generic type.
+// It is accepted here because the real format is always verified from the file
+// signature before anything is stored.
+const GENERIC_BINARY_MIME_TYPE = 'application/octet-stream';
+
 const ALLOWED_MIME_TYPES = new Set([
+  GENERIC_BINARY_MIME_TYPE,
   'image/jpeg',
   'image/jpg',
   'image/png',
@@ -14,6 +20,7 @@ const ALLOWED_MIME_TYPES = new Set([
 ]);
 
 const ALLOWED_VIDEO_MIME_TYPES = new Set([
+  GENERIC_BINARY_MIME_TYPE,
   'video/mp4',
   'video/quicktime',
   'video/webm',

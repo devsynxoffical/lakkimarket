@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'media_compression_service.dart';
+
 /// Permanently embeds a single subtle diagonal Laki Market logo watermark
 /// onto product listing images before upload (logo only, no text).
 abstract final class WatermarkService {
@@ -111,8 +113,21 @@ abstract final class WatermarkService {
           '${Directory.systemTemp.path}${Platform.pathSeparator}lm_wm_${DateTime.now().microsecondsSinceEpoch}.png';
       final outFile = File(outPath);
       await outFile.writeAsBytes(byteData.buffer.asUint8List(), flush: true);
-      _processedPaths.add(outFile.path);
-      return outFile.path;
+
+      // A full-size PNG photo can exceed the backend's 5 MB image limit, so
+      // re-encode the watermarked result as JPEG before upload.
+      final finalPath = await MediaCompressionService.compressImage(
+        outFile.path,
+      );
+      _processedPaths.add(finalPath);
+      if (finalPath != outFile.path) {
+        try {
+          await outFile.delete();
+        } catch (_) {
+          // Leftover temp file is harmless.
+        }
+      }
+      return finalPath;
     } catch (_) {
       return imagePath;
     }

@@ -14,6 +14,7 @@ import {
   createAuthMiddleware,
 } from '../../middleware/auth.middleware';
 import { AppError } from '../../middleware/error_handler';
+import { detectImageMimeType } from '../../middleware/upload.middleware';
 import { sendSuccess } from '../../utils/api_response';
 import { PaymentService } from './payment.service';
 import {
@@ -26,7 +27,10 @@ const proofUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 8 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
+    // The generic type is sent by released app builds; the real format is
+    // verified from the file signature in the route handler.
     const allowed = new Set([
+      'application/octet-stream',
       'image/jpeg',
       'image/jpg',
       'image/png',
@@ -59,6 +63,12 @@ export function createPaymentRouter(
         if (!req.authUser) throw new AppError(401, 'Authentication required');
         if (!req.file?.buffer) {
           throw new AppError(400, 'Receipt image file ("proof") is required');
+        }
+        if (!detectImageMimeType(req.file.buffer)) {
+          throw new AppError(
+            400,
+            'Only JPEG, PNG, or WebP receipt images are allowed',
+          );
         }
         const uploaded = await cloudinary.uploadImage(req.file.buffer, {
           folder: `lakki-market/payment-proofs/${req.authUser.id}`,
