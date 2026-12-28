@@ -33,6 +33,7 @@ export const createShopProductSchema = z.object({
   title: z.string().trim().min(2).max(140),
   price: z.coerce.number().positive(),
   categoryId: z.string().uuid(),
+  subcategoryId: z.string().uuid().nullable().optional(),
   condition: z.enum([ListingCondition.NEW, ListingCondition.USED]).default(ListingCondition.NEW),
   description: z.string().trim().min(5).max(2000),
   province: z.string().trim().min(2).max(80),

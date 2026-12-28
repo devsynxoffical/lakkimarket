@@ -1578,8 +1578,9 @@ class AppState extends ChangeNotifier {
     var mediaFailed = false;
     try {
       // 1. Resolve backend category UUID
-      final (id: categoryId, error: categoryError) =
-          await _resolveCategoryId(item.category);
+      final (:id, :subcategoryId, error: categoryError) =
+          await _resolveCategory(item.category, item.subcategory);
+      final categoryId = id;
       if (categoryId == null || categoryId.isEmpty) {
         return categoryError ?? 'Could not load marketplace categories.';
       }
@@ -1595,6 +1596,7 @@ class AppState extends ChangeNotifier {
         endpoint,
         body: {
           'categoryId': categoryId,
+          if (subcategoryId != null) 'subcategoryId': subcategoryId,
           'title': item.title,
           'description': item.description,
           'price': item.pricePkr,
@@ -1754,42 +1756,73 @@ class AppState extends ChangeNotifier {
     ];
   }
 
-  Future<({String? id, String? error})> _resolveCategoryId(
-    String category, {
+  /// Finds the server's IDs for a category and subcategory name.
+  Future<({String? id, String? subcategoryId, String? error})>
+      _resolveCategory(
+    String category,
+    String? subcategory, {
     bool fallBackToOther = true,
   }) async {
     final res = await _api.get('/api/v1/categories');
     final data = res.data;
-    final raw = data is List
-        ? data
-        : (data is Map<String, dynamic>
-            ? (data['categories'] as List? ??
-                data['items'] as List? ??
-                const [])
-            : const []);
-    if (!res.ok || raw.isEmpty) return (id: null, error: res.message);
-    final target = (MarketplaceCategories.serverCategorySlugs[
-                MarketplaceCategories.normalizeCategory(category.trim())] ??
-            category.trim())
-        .toLowerCase();
-    for (final c in raw.whereType<Map<String, dynamic>>()) {
-      final name = ((c['name'] as String?) ?? '').toLowerCase();
-      final slug = ((c['slug'] as String?) ?? '').toLowerCase();
-      if (name == target || slug == target || name.contains(target)) {
-        return (id: c['id'] as String?, error: null);
+    final raw = (data is List
+            ? data
+            : (data is Map<String, dynamic>
+                ? (data['categories'] as List? ??
+                    data['items'] as List? ??
+                    const [])
+                : const []))
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    if (!res.ok || raw.isEmpty) {
+      return (id: null, subcategoryId: null, error: res.message);
+    }
+    final name = category.trim().toLowerCase();
+    var matches = [
+      for (final slug in MarketplaceCategories.serverSlugsFor(category))
+        ...raw.where((c) => c['slug'] == slug),
+    ];
+    if (matches.isEmpty) {
+      // Categories added later in the admin panel are matched by name.
+      matches = raw
+          .where((c) => (c['name'] as String?)?.toLowerCase() == name)
+          .toList();
+    }
+    if (matches.isEmpty) {
+      if (!fallBackToOther) {
+        return (
+          id: null,
+          subcategoryId: null,
+          error: 'This category is not available right now.',
+        );
+      }
+      matches = raw.where((c) => c['slug'] == 'other').toList();
+      if (matches.isEmpty) matches = [raw.first];
+    }
+    final subName = _subcategoryKey(subcategory);
+    for (final c in matches) {
+      for (final sub in (c['subcategories'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()) {
+        if ((sub['name'] as String?)?.toLowerCase() == subName) {
+          return (
+            id: c['id'] as String?,
+            subcategoryId: sub['id'] as String?,
+            error: null,
+          );
+        }
       }
     }
-    if (!fallBackToOther) {
-      return (id: null, error: 'This category is not available right now.');
-    }
-    final other = raw
-        .whereType<Map<String, dynamic>>()
-        .where((c) => c['slug'] == 'other')
-        .firstOrNull;
     return (
-      id: (other ?? raw.first as Map<String, dynamic>)['id'] as String?,
+      id: matches.first['id'] as String?,
+      subcategoryId: null,
       error: null,
     );
+  }
+
+  /// "Other" and no subcategory mean the same: the server saves neither.
+  static String _subcategoryKey(String? subcategory) {
+    final key = (subcategory ?? '').trim().toLowerCase();
+    return key.isEmpty ? 'other' : key;
   }
 
   static String _backendCondition(String condition) =>
@@ -1834,9 +1867,12 @@ class AppState extends ChangeNotifier {
       );
     }
     if (MarketplaceCategories.normalizeCategory(edited.category) !=
-        MarketplaceCategories.normalizeCategory(original.category)) {
-      final category = await _resolveCategoryId(
+            MarketplaceCategories.normalizeCategory(original.category) ||
+        _subcategoryKey(edited.subcategory) !=
+            _subcategoryKey(original.subcategory)) {
+      final category = await _resolveCategory(
         edited.category,
+        edited.subcategory,
         fallBackToOther: false,
       );
       if (category.id == null) {
@@ -1847,7 +1883,7 @@ class AppState extends ChangeNotifier {
         );
       }
       body['categoryId'] = category.id;
-      if (!original.isShopOnly) body['subcategoryId'] = null;
+      body['subcategoryId'] = category.subcategoryId;
     }
 
     final res = await _api.patch(

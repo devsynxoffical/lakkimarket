@@ -197,6 +197,39 @@ export function hideContactNumbers<
     : listing;
 }
 
+export async function validateCategoryRefs(
+  prisma: PrismaClient,
+  categoryId: string,
+  subcategoryId: string | null | undefined,
+): Promise<void> {
+  const category = await prisma.category.findFirst({
+    where: { id: categoryId, isActive: true },
+    select: { id: true },
+  });
+  if (!category) {
+    throw new AppError(404, 'Selected category does not exist or is inactive');
+  }
+
+  if (subcategoryId) {
+    const sub = await prisma.category.findFirst({
+      where: { id: subcategoryId, isActive: true },
+      select: { id: true, parentId: true },
+    });
+    if (!sub) {
+      throw new AppError(
+        404,
+        'Selected subcategory does not exist or is inactive',
+      );
+    }
+    if (sub.parentId !== categoryId) {
+      throw new AppError(
+        400,
+        'Subcategory does not belong to the selected category',
+      );
+    }
+  }
+}
+
 function isWildcardFilter(value: string | undefined, wildcards: string[]): boolean {
   if (!value) return true;
   return wildcards.includes(value.trim().toLowerCase());
@@ -226,38 +259,6 @@ export class ListingService {
           ? raw.defaultExpiryDays
           : 30,
     };
-  }
-
-  private async validateCategoryRefs(
-    categoryId: string,
-    subcategoryId: string | null | undefined,
-  ): Promise<void> {
-    const category = await this.prisma.category.findFirst({
-      where: { id: categoryId, isActive: true },
-      select: { id: true },
-    });
-    if (!category) {
-      throw new AppError(404, 'Selected category does not exist or is inactive');
-    }
-
-    if (subcategoryId) {
-      const sub = await this.prisma.category.findFirst({
-        where: { id: subcategoryId, isActive: true },
-        select: { id: true, parentId: true },
-      });
-      if (!sub) {
-        throw new AppError(
-          404,
-          'Selected subcategory does not exist or is inactive',
-        );
-      }
-      if (sub.parentId !== categoryId) {
-        throw new AppError(
-          400,
-          'Subcategory does not belong to the selected category',
-        );
-      }
-    }
   }
 
   async getUserAdQuota(userId: string) {
@@ -314,7 +315,11 @@ export class ListingService {
   }
 
   async createListing(sellerId: string, input: CreateListingInput) {
-    await this.validateCategoryRefs(input.categoryId, input.subcategoryId);
+    await validateCategoryRefs(
+      this.prisma,
+      input.categoryId,
+      input.subcategoryId,
+    );
 
     if (input.locationId) {
       const location = await this.prisma.location.findFirst({
@@ -702,7 +707,11 @@ export class ListingService {
         : existing.subcategoryId;
 
     if (input.categoryId !== undefined || input.subcategoryId !== undefined) {
-      await this.validateCategoryRefs(nextCategoryId, nextSubcategoryId);
+      await validateCategoryRefs(
+        this.prisma,
+        nextCategoryId,
+        nextSubcategoryId,
+      );
     }
 
     if (input.locationId) {

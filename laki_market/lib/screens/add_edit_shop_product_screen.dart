@@ -82,15 +82,20 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
       text: item?.area ?? widget.shop.address ?? widget.shop.city,
     );
     _descCtrl = TextEditingController(text: item?.description ?? '');
-    _category = (item != null && _categories.contains(item.category))
-        ? item.category
-        : (_categories.contains(widget.shop.category)
+    _category = (item == null
+            ? null
+            : MarketplaceCategories.optionFor(
+                _categories,
+                category: item.category,
+                subcategory: item.subcategory,
+              )) ??
+        (_categories.contains(widget.shop.category)
             ? widget.shop.category
             : _categories.first);
     final subs = MarketplaceCategories.subcategoriesFor(_category);
     _subcategory = (item?.subcategory != null && subs.contains(item!.subcategory))
         ? item.subcategory!
-        : subs.first;
+        : (item == null ? subs.first : 'Other');
     _condition = item?.condition ?? 'New';
     _images = List<String>.from(item?.images ?? const []);
     _videoPath = item?.videoUrl;

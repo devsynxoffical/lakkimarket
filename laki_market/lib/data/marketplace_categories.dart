@@ -370,15 +370,60 @@ abstract final class MarketplaceCategories {
     ],
   };
 
-  /// Server category for each app category whose name differs there.
-  static const Map<String, String> serverCategorySlugs = {
-    'Mobiles': 'mobiles-and-tablets',
-    'Electronics & Home Appliances': 'electronics-and-home-appliances',
-    'Furniture & Home Decor': 'furniture-and-home-decor',
-    'Fashion & Beauty': 'fashion-and-beauty',
-    'Books, Sports & Hobbies': 'sports-and-hobbies',
-    'Business, Industrial & Agriculture': 'business-and-industrial-equipment',
+  /// Server categories holding each app or shop category whose name differs
+  /// there. The first one is used when the subcategory does not decide it.
+  static const Map<String, List<String>> _serverCategorySlugs = {
+    'Mobiles': ['mobiles-and-tablets'],
+    'Electronics & Home Appliances': ['electronics-and-home-appliances'],
+    'Furniture & Home Decor': ['furniture-and-home-decor'],
+    'Fashion & Beauty': ['fashion-and-beauty'],
+    'Books, Sports & Hobbies': ['sports-and-hobbies', 'books-and-education'],
+    'Business, Industrial & Agriculture': ['business-and-industrial-equipment'],
+    // Shop categories.
+    'Mobile Phones': ['mobiles-and-tablets'],
+    'Computers': ['electronics-and-home-appliances'],
+    'Home Appliances': ['electronics-and-home-appliances'],
+    'Solar & Energy': ['electronics-and-home-appliances'],
+    'Cosmetics': ['fashion-and-beauty'],
+    'Jewellery & Watches': ['fashion-and-beauty'],
+    'Hardware': ['business-and-industrial-equipment'],
+    'Building & Sanitary': ['business-and-industrial-equipment'],
+    'Livestock': ['animals'],
+    'Auto Parts': ['vehicles'],
+    'Books & Stationery': ['books-and-education'],
+    'Sports & Fitness': ['sports-and-hobbies'],
+    'Pharmacy & Medical': ['other'],
+    'Bakery & Sweets': ['other'],
   };
+
+  static List<String> serverSlugsFor(String category) {
+    final normalized = normalizeCategory(category.trim());
+    return _serverCategorySlugs[normalized] ??
+        [
+          normalized
+              .toLowerCase()
+              .replaceAll('&', 'and')
+              .replaceAll(RegExp('[^a-z0-9]+'), '-'),
+        ];
+  }
+
+  /// The category from [options] that a saved item belongs to. Several shop
+  /// categories share one server category, so the subcategory decides.
+  static String? optionFor(
+    List<String> options, {
+    required String category,
+    String? subcategory,
+  }) {
+    final slugs = serverSlugsFor(category);
+    final matches = [
+      if (options.contains(category)) category,
+      ...options.where((c) => slugs.contains(serverSlugsFor(c).first)),
+    ];
+    return matches
+            .where((c) => subcategoriesFor(c).contains(subcategory))
+            .firstOrNull ??
+        matches.firstOrNull;
+  }
 
   static String normalizeCategory(String category) {
     switch (category) {
@@ -413,6 +458,8 @@ abstract final class MarketplaceCategories {
       case 'Agriculture':
       case 'Grocery':
         return 'Business, Industrial & Agriculture';
+      case 'Kids & Baby':
+        return 'Kids';
       case 'Books & Sports':
         return 'Books, Sports & Hobbies';
       default:

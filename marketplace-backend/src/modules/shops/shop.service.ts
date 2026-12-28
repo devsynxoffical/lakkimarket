@@ -12,6 +12,7 @@ import {
 } from '@prisma/client';
 import { FirebaseMessagingProvider } from '../../config/firebase';
 import { AppError } from '../../middleware/error_handler';
+import { validateCategoryRefs } from '../listings/listing.service';
 import {
   assertNoDuplicateReceipt,
   computeReceiptHash,
@@ -37,6 +38,12 @@ import {
 
 const uuidRegex =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const productInclude = {
+  images: { orderBy: { sortOrder: 'asc' } },
+  category: { select: { id: true, name: true, slug: true } },
+  subcategory: { select: { id: true, name: true, slug: true } },
+} satisfies Prisma.ListingInclude;
 
 export class ShopService {
   private readonly notifications: NotificationService;
@@ -111,7 +118,7 @@ export class ShopService {
           },
           include: {
             shop: { select: { id: true, name: true, city: true } },
-            images: { orderBy: { sortOrder: 'asc' } },
+            ...productInclude,
           },
           orderBy: { createdAt: 'desc' },
           take: 40,
@@ -387,7 +394,7 @@ export class ShopService {
         visibility: ListingVisibility.SHOP_ONLY,
         status: ListingStatus.APPROVED,
       },
-      include: { images: { orderBy: { sortOrder: 'asc' } } },
+      include: productInclude,
       orderBy: { createdAt: 'desc' },
     });
 
@@ -409,7 +416,7 @@ export class ShopService {
         deletedAt: null,
         visibility: ListingVisibility.SHOP_ONLY,
       },
-      include: { images: { orderBy: { sortOrder: 'asc' } } },
+      include: productInclude,
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -479,19 +486,18 @@ export class ShopService {
       }
     }
 
-    const category = await this.prisma.category.findFirst({
-      where: { id: input.categoryId, isActive: true },
-      select: { id: true },
-    });
-    if (!category) {
-      throw new AppError(404, 'Selected category does not exist or is inactive');
-    }
+    await validateCategoryRefs(
+      this.prisma,
+      input.categoryId,
+      input.subcategoryId,
+    );
 
     return this.prisma.listing.create({
       data: {
         sellerId: ownerId,
         shopId: shop.id,
         categoryId: input.categoryId,
+        subcategoryId: input.subcategoryId ?? null,
         visibility: ListingVisibility.SHOP_ONLY,
         status: ListingStatus.APPROVED,
         title: input.title,
@@ -504,7 +510,7 @@ export class ShopService {
         area: input.area,
         contactPhone: input.contactPhone ?? shop.contactPhone,
       },
-      include: { images: { orderBy: { sortOrder: 'asc' } } },
+      include: productInclude,
     });
   }
 
@@ -530,14 +536,16 @@ export class ShopService {
       throw new AppError(403, 'Only the shop owner can edit this product');
     }
 
-    if (input.categoryId !== undefined) {
-      const category = await this.prisma.category.findFirst({
-        where: { id: input.categoryId, isActive: true },
-        select: { id: true },
-      });
-      if (!category) {
-        throw new AppError(404, 'Selected category does not exist or is inactive');
-      }
+    const categoryId = input.categoryId ?? product.categoryId;
+    // A new category drops the old subcategory, which belongs to another one.
+    const subcategoryId =
+      input.subcategoryId !== undefined
+        ? input.subcategoryId
+        : categoryId === product.categoryId
+          ? product.subcategoryId
+          : null;
+    if (input.categoryId !== undefined || input.subcategoryId !== undefined) {
+      await validateCategoryRefs(this.prisma, categoryId, subcategoryId);
     }
 
     return this.prisma.listing.update({
@@ -545,7 +553,8 @@ export class ShopService {
       data: {
         ...(input.title !== undefined ? { title: input.title } : {}),
         ...(input.price !== undefined ? { price: new Prisma.Decimal(input.price) } : {}),
-        ...(input.categoryId !== undefined ? { categoryId: input.categoryId } : {}),
+        categoryId,
+        subcategoryId,
         ...(input.condition !== undefined ? { condition: input.condition } : {}),
         ...(input.description !== undefined ? { description: input.description } : {}),
         ...(input.province !== undefined ? { province: input.province } : {}),
@@ -554,7 +563,7 @@ export class ShopService {
         ...(input.brand !== undefined ? { brand: input.brand } : {}),
         ...(input.contactPhone !== undefined ? { contactPhone: input.contactPhone } : {}),
       },
-      include: { images: { orderBy: { sortOrder: 'asc' } } },
+      include: productInclude,
     });
   }
 

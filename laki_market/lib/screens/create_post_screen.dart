@@ -139,11 +139,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
               .any((c) => c.name == normalized)
           ? normalized
           : 'Other';
-      final subs = MarketplaceCategories.subcategoriesFor(_category);
-      _subcategory =
-          item.subcategory != null && subs.contains(item.subcategory)
-              ? item.subcategory!
-              : subs.first;
+      // Nothing saved means "Other"; do not guess one for the seller.
+      _subcategory = item.subcategory ?? 'Other';
       _province = PakistanLocations.selectableProvinces.contains(item.province)
           ? item.province
           : _province;
