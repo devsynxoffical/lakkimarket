@@ -289,6 +289,7 @@ class ListingItem {
     String? videoThumbnailPath,
     bool clearVideo = false,
     int? announcementColor,
+    String? ownerId,
     bool? isNegotiable,
     String? sellerPhone,
     PostStatus? status,
@@ -329,7 +330,7 @@ class ListingItem {
       videoThumbnailPath:
           clearVideo ? null : (videoThumbnailPath ?? this.videoThumbnailPath),
       announcementColor: announcementColor ?? this.announcementColor,
-      ownerId: ownerId,
+      ownerId: ownerId ?? this.ownerId,
       keywords: keywords,
       createdAtMs: createdAtMs,
       isFeatured: isFeatured,

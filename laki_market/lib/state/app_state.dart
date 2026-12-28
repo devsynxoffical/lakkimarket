@@ -107,6 +107,7 @@ class AppState extends ChangeNotifier {
   bool _showPersonalInfo = true;
 
   String _userId = 'tariq_mahmood';
+  String? _backendUserId;
   String _userName = 'Tariq Mahmood';
   String _userPhone = '0300-5551234';
   String _userEmail = 'tariq.mahmood@gmail.com';
@@ -427,6 +428,7 @@ class AppState extends ChangeNotifier {
         _api.get('/api/v1/listings?limit=50'),
         _api.get('/api/v1/shops?limit=50'),
         if (_isLoggedIn) _api.get('/api/v1/listings/my?limit=50'),
+        if (_isLoggedIn && _backendUserId == null) _api.get('/api/v1/users/me'),
       ]);
 
       final settingsRes = results[0];
@@ -453,6 +455,17 @@ class AppState extends ChangeNotifier {
         PakistanLocations.mergeRemoteLocations(locRes.data as List<dynamic>);
       }
 
+      if (_isLoggedIn && results.length > 6) {
+        final meRes = results[6];
+        if (meRes.ok && meRes.data is Map<String, dynamic>) {
+          final meMap = meRes.data as Map<String, dynamic>;
+          final id = (meMap['id'] as String?) ??
+              ((meMap['user'] as Map<String, dynamic>?)?['id'] as String?);
+          if (id != null && id.isNotEmpty) {
+            _setBackendUserId(id);
+          }
+        }
+      }
       final listingsRes = results[3];
       _mergeRemoteListings(listingsRes);
       if (_isLoggedIn && results.length > 5) {
@@ -587,12 +600,28 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  void _setBackendUserId(String id) {
+    if (id.isEmpty) return;
+    _backendUserId = id;
+    if (_userId.isEmpty || id == _userId) return;
+    _listings = [
+      for (final e in _listings)
+        e.ownerId == id ? e.copyWith(ownerId: _userId) : e,
+    ];
+  }
+
   bool _mergeMyListings(ApiResponse res) {
     if (!res.ok || res.data is! Map<String, dynamic>) return false;
     final data = res.data as Map<String, dynamic>;
     final myRemote = (data['items'] as List<dynamic>? ?? const [])
         .whereType<Map<String, dynamic>>()
-        .map(_listingFromBackendJson)
+        .map((j) {
+          final sellerId = (j['sellerId'] as String?) ?? '';
+          if (sellerId.isNotEmpty && _backendUserId == null) {
+            _backendUserId = sellerId;
+          }
+          return _listingFromBackendJson(j).copyWith(ownerId: _userId);
+        })
         .toList();
     if (myRemote.isEmpty) return false;
     final myById = {for (final item in myRemote) item.id: item};
@@ -752,15 +781,23 @@ class AppState extends ChangeNotifier {
       userEmail: _userEmail,
     );
     if (BackendConfig.isApiEnabled) {
-      unawaited(
-        _api.post(
+      try {
+        final syncRes = await _api.post(
           '/api/v1/auth/sync',
           body: {
             'name': _userName,
             if (_userPhone.trim().isNotEmpty) 'phone': _userPhone.trim(),
           },
-        ),
-      );
+        );
+        if (syncRes.ok && syncRes.data is Map<String, dynamic>) {
+          final dataMap = syncRes.data as Map<String, dynamic>;
+          final userMap = dataMap['user'] as Map<String, dynamic>? ?? dataMap;
+          final backendId = (userMap['id'] as String?) ?? '';
+          if (backendId.isNotEmpty) {
+            _setBackendUserId(backendId);
+          }
+        }
+      } catch (_) {}
     }
   }
 
@@ -1286,7 +1323,7 @@ class AppState extends ChangeNotifier {
     return results;
   }
 
-  BackendActionResult createPost({
+  Future<BackendActionResult> createPost({
     required String title,
     required int pricePkr,
     required String category,
@@ -1312,7 +1349,7 @@ class AppState extends ChangeNotifier {
     bool chatOnly = false,
     bool hidePhone = false,
     Map<String, String> attributes = const {},
-  }) {
+  }) async {
     if (!_isLoggedIn) {
       return const BackendActionResult(
         success: false,
@@ -1410,7 +1447,13 @@ class AppState extends ChangeNotifier {
     _listings = [item, ..._listings];
     _persistCustomListings();
     if (BackendConfig.isApiEnabled) {
-      unawaited(_syncListingAndMediaToBackend(item));
+      final syncErr = await _syncListingAndMediaToBackend(item);
+      if (syncErr != null) {
+        _listings = _listings.where((e) => e.id != item.id).toList();
+        _persistCustomListings();
+        notifyListeners();
+        return BackendActionResult(success: false, errorKey: syncErr);
+      }
     }
     if (requiresPayment) {
       final refId = adReferenceIdFor(item);
@@ -1434,18 +1477,25 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  Future<void> _syncListingAndMediaToBackend(
+  Future<String?> _syncListingAndMediaToBackend(
     ListingItem item, {
     bool isShopProduct = false,
   }) async {
-    if (!BackendConfig.isApiEnabled) return;
+    if (!BackendConfig.isApiEnabled) return null;
     try {
       // 1. Resolve backend category UUID
       String? categoryId;
       final catsRes = await _api.get('/api/v1/categories');
-      if (catsRes.ok && catsRes.data is List) {
+      final catsRaw = catsRes.data is List
+          ? catsRes.data as List
+          : (catsRes.data is Map<String, dynamic>
+              ? ((catsRes.data as Map<String, dynamic>)['categories'] as List? ??
+                  (catsRes.data as Map<String, dynamic>)['items'] as List? ??
+                  const [])
+              : const []);
+      if (catsRes.ok && catsRaw.isNotEmpty) {
         final target = item.category.trim().toLowerCase();
-        for (final c in (catsRes.data as List).whereType<Map<String, dynamic>>()) {
+        for (final c in catsRaw.whereType<Map<String, dynamic>>()) {
           final name = ((c['name'] as String?) ?? '').toLowerCase();
           final slug = ((c['slug'] as String?) ?? '').toLowerCase();
           if (name == target || slug == target || name.contains(target)) {
@@ -1453,10 +1503,12 @@ class AppState extends ChangeNotifier {
             break;
           }
         }
-        categoryId ??= ((catsRes.data as List).firstOrNull
-            as Map<String, dynamic>?)?['id'] as String?;
+        categoryId ??=
+            (catsRaw.firstOrNull as Map<String, dynamic>?)?['id'] as String?;
       }
-      if (categoryId == null || categoryId.isEmpty) return;
+      if (categoryId == null || categoryId.isEmpty) {
+        return catsRes.message ?? 'Could not load marketplace categories.';
+      }
 
       final condMap = {
         'new': 'NEW',
@@ -1501,12 +1553,17 @@ class AppState extends ChangeNotifier {
             'videoDurationSeconds': item.videoDurationSeconds,
         },
       );
-      if (!createRes.ok || createRes.data is! Map<String, dynamic>) return;
+      if (!createRes.ok || createRes.data is! Map<String, dynamic>) {
+        return createRes.message ??
+            'Failed to submit ad to server (${createRes.statusCode}).';
+      }
       final dataMap = createRes.data as Map<String, dynamic>;
       final remoteId =
           (dataMap['id'] as String?) ??
           ((dataMap['product'] as Map<String, dynamic>?)?['id'] as String?);
-      if (remoteId == null || remoteId.isEmpty) return;
+      if (remoteId == null || remoteId.isEmpty) {
+        return 'Server did not return listing ID.';
+      }
 
       // Replace temporary local ID with backend UUID so sync never duplicates.
       _listings = [
@@ -1584,8 +1641,9 @@ class AppState extends ChangeNotifier {
           },
         );
       }
-    } catch (_) {
-      // Non-fatal: keep local item if offline.
+      return null;
+    } catch (e) {
+      return 'Could not reach server: $e';
     }
   }
 
@@ -2256,7 +2314,10 @@ class AppState extends ChangeNotifier {
       sellerSince: 'Member',
       images: imagesRaw,
       videoUrl: j['videoUrl'] as String?,
-      ownerId: (j['sellerId'] as String?) ?? '',
+      ownerId: (_backendUserId != null &&
+              (j['sellerId'] as String?) == _backendUserId)
+          ? _userId
+          : (j['sellerId'] as String?) ?? '',
       // Needed for newest-first sorting. Left unset for shop products, whose
       // local copies already count toward the daily shop post limit.
       createdAtMs: visStr == 'SHOP_ONLY'

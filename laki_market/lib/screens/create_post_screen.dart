@@ -1187,7 +1187,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             hidePhone: _hidePhone,
             attributes: attributes,
           )
-        : AppScope.of(context).createPost(
+        : await AppScope.of(context).createPost(
             title: effectiveTitle,
             pricePkr: price,
             category: _category,
