@@ -1321,8 +1321,11 @@ class AppState extends ChangeNotifier {
 
     final requiresPayment =
         !isAnnouncement && requiresPaymentForNextAd;
-    final status =
-        requiresPayment ? PostStatus.pendingPayment : PostStatus.active;
+    final status = requiresPayment
+        ? PostStatus.pendingPayment
+        : (BackendConfig.isApiEnabled
+            ? PostStatus.pendingApproval
+            : PostStatus.active);
     if (!isAnnouncement && !hasActiveShopSubscription && !requiresPayment) {
       _freePostsUsed++;
       unawaited(_backend.saveUserFreeAdsUsed(_userId, _freePostsUsed));
@@ -1471,6 +1474,17 @@ class AppState extends ChangeNotifier {
           ((dataMap['product'] as Map<String, dynamic>?)?['id'] as String?);
       if (remoteId == null || remoteId.isEmpty) return;
 
+      // Replace temporary local ID with backend UUID so sync never duplicates.
+      _listings = [
+        for (final entry in _listings)
+          if (entry.id == item.id)
+            entry.copyWith(id: remoteId)
+          else if (entry.id != remoteId)
+            entry,
+      ];
+      _persistCustomListings();
+      notifyListeners();
+
       // 3. Upload real local photos to Cloudinary via backend multipart route
       final localImages = item.images
           .where((p) =>
@@ -1480,12 +1494,44 @@ class AppState extends ChangeNotifier {
               !p.startsWith('assets/'))
           .toList();
       if (localImages.isNotEmpty) {
-        await _api.uploadFiles(
+        final uploadRes = await _api.uploadFiles(
           '/api/v1/listings/$remoteId/images',
           fieldName: 'images',
           filePaths: localImages,
           fields: const {'mainIndex': '0'},
         );
+        if (uploadRes.ok && uploadRes.data != null) {
+          final uploadedUrls = <String>[];
+          final rawData = uploadRes.data;
+          final list = rawData is List
+              ? rawData
+              : (rawData is Map<String, dynamic>
+                  ? (rawData['images'] as List<dynamic>? ??
+                      rawData['items'] as List<dynamic>? ??
+                      const [])
+                  : const []);
+          for (final img in list) {
+            if (img is String && img.startsWith('http')) {
+              uploadedUrls.add(img);
+            } else if (img is Map<String, dynamic>) {
+              final url = (img['imageUrl'] as String?) ??
+                  (img['url'] as String?) ??
+                  '';
+              if (url.startsWith('http')) uploadedUrls.add(url);
+            }
+          }
+          if (uploadedUrls.isNotEmpty) {
+            _listings = [
+              for (final entry in _listings)
+                if (entry.id == remoteId)
+                  entry.copyWith(images: uploadedUrls)
+                else
+                  entry,
+            ];
+            _persistCustomListings();
+            notifyListeners();
+          }
+        }
       }
 
       // 4. Upload real local product video to Cloudinary via backend multipart route
@@ -1733,6 +1779,7 @@ class AppState extends ChangeNotifier {
         .toList();
     _persistCustomListings();
     notifyListeners();
+    _syncListingActionToBackend(id, 'sold');
     return const BackendActionResult(success: true);
   }
 
@@ -1752,6 +1799,7 @@ class AppState extends ChangeNotifier {
         .toList();
     _persistCustomListings();
     notifyListeners();
+    _syncListingActionToBackend(id, 'pause');
     return const BackendActionResult(success: true);
   }
 
@@ -1771,7 +1819,17 @@ class AppState extends ChangeNotifier {
         .toList();
     _persistCustomListings();
     notifyListeners();
+    _syncListingActionToBackend(id, 'resume');
     return const BackendActionResult(success: true);
+  }
+
+  Future<void> _syncListingActionToBackend(String id, String action) async {
+    if (!BackendConfig.isApiEnabled || id.isEmpty) return;
+    try {
+      await _api.patch('/api/v1/listings/$id/$action');
+    } catch (_) {
+      // Keep optimistic local state if offline or temporary local ID.
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1973,7 +2031,23 @@ class AppState extends ChangeNotifier {
     _recentlyViewedIds.remove(id);
     _persistCustomListings();
     notifyListeners();
+    _syncDeleteListingToBackend(item);
     return const BackendActionResult(success: true);
+  }
+
+  Future<void> _syncDeleteListingToBackend(ListingItem item) async {
+    if (!BackendConfig.isApiEnabled || item.id.isEmpty) return;
+    try {
+      if (item.visibility == ListingVisibility.shopOnly &&
+          item.shopId != null &&
+          item.shopId!.isNotEmpty) {
+        await _api.delete('/api/v1/shops/${item.shopId}/products/${item.id}');
+      } else {
+        await _api.delete('/api/v1/listings/${item.id}');
+      }
+    } catch (_) {
+      // Keep optimistic local deletion if offline or temporary local ID.
+    }
   }
 
   Future<void> blockUser({

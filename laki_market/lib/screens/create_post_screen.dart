@@ -1266,10 +1266,39 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           backgroundColor: AppColors.primaryGreen,
         ),
       );
+      widget.onPublished?.call();
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const MyPostsScreen()),
+      );
+      return;
     }
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text(
+          'Ad Submitted',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+        content: const Text(
+          'Your ad has been submitted and will be published after admin approval.',
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
     widget.onPublished?.call();
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const MyPostsScreen()),
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            const MyPostsScreen(initialFilter: 'Pending Approval'),
+      ),
     );
   }
 

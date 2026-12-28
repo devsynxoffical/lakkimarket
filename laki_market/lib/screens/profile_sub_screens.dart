@@ -17,14 +17,16 @@ import 'listing_details_screen.dart';
 
 /// My Posts screen with all 6 status states & filter chips.
 class MyPostsScreen extends StatefulWidget {
-  const MyPostsScreen({super.key});
+  const MyPostsScreen({super.key, this.initialFilter = 'All'});
+
+  final String initialFilter;
 
   @override
   State<MyPostsScreen> createState() => _MyPostsScreenState();
 }
 
 class _MyPostsScreenState extends State<MyPostsScreen> {
-  String _selectedFilter = 'All';
+  late String _selectedFilter = widget.initialFilter;
 
   static const _filters = [
     'All',

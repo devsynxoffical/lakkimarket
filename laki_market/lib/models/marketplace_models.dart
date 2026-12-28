@@ -275,6 +275,7 @@ class ListingItem {
   }
 
   ListingItem copyWith({
+    String? id,
     String? title,
     int? pricePkr,
     String? category,
@@ -309,7 +310,7 @@ class ListingItem {
     Map<String, String>? attributes,
   }) {
     return ListingItem(
-      id: id,
+      id: id ?? this.id,
       title: title ?? this.title,
       pricePkr: pricePkr ?? this.pricePkr,
       category: category ?? this.category,

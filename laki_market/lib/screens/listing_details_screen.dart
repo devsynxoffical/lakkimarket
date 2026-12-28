@@ -399,7 +399,9 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                         aspectRatio: 4 / 3,
                       ),
                     )
-                  else if (images.isEmpty)
+                  else if (images.isEmpty &&
+                      (item.category == 'Announcement' ||
+                          item.announcementColor != null))
                     Container(
                       margin: const EdgeInsets.symmetric(horizontal: 16),
                       padding: const EdgeInsets.symmetric(
@@ -421,6 +423,20 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                           fontWeight: FontWeight.w700,
                           height: 1.45,
                           color: AppColors.white,
+                        ),
+                      ),
+                    )
+                  else if (images.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.all(Radius.circular(18)),
+                        child: AspectRatio(
+                          aspectRatio: 4 / 3,
+                          child: LakkiListingImage(
+                            path: '',
+                            fit: BoxFit.cover,
+                          ),
                         ),
                       ),
                     )

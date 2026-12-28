@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 class AuthUserInfo {
@@ -194,7 +195,10 @@ class FirebaseAuthAdapter implements AuthBackendAdapter {
     }
     try {
       if (!_googleInitialized) {
-        await GoogleSignIn.instance.initialize();
+        await GoogleSignIn.instance.initialize(
+          serverClientId:
+              '255605593684-j15mtal5fd90ohvj1kort8fhl32s869m.apps.googleusercontent.com',
+        );
         _googleInitialized = true;
       }
       final googleUser = await GoogleSignIn.instance.authenticate();
@@ -253,7 +257,42 @@ class FirebaseAuthAdapter implements AuthBackendAdapter {
       if (e.code == 'canceled' || e.code == 'web-context-canceled') {
         return const AuthActionResult.fail('Facebook Sign-In cancelled.');
       }
+      if ((e.message ?? '').contains('FirebaseAuthHostApi.signInWithProvider')) {
+        return _signInWithFacebookNativeFallback();
+      }
       return AuthActionResult.fail(_mapFirebaseError(e));
+    } catch (_) {
+      return _signInWithFacebookNativeFallback();
+    }
+  }
+
+  Future<AuthActionResult> _signInWithFacebookNativeFallback() async {
+    try {
+      const channel = MethodChannel('com.lakkimarket.app/system_bars');
+      final res = await channel.invokeMapMethod<String, dynamic>(
+        'signInWithFacebook',
+      );
+      if (res == null) {
+        return const AuthActionResult.fail('Facebook Sign-In failed.');
+      }
+      final uid = (res['uid'] ?? '').toString();
+      if (uid.isEmpty) {
+        return const AuthActionResult.fail('Facebook Sign-In failed.');
+      }
+      return AuthActionResult.ok(
+        AuthUserInfo(
+          uid: uid,
+          email: (res['email'] ?? '').toString(),
+          displayName: res['displayName'] as String?,
+          phoneNumber: res['phoneNumber'] as String?,
+        ),
+      );
+    } on PlatformException catch (e) {
+      final msg = e.message ?? 'Facebook Sign-In failed.';
+      if (msg.toLowerCase().contains('cancel')) {
+        return const AuthActionResult.fail('Facebook Sign-In cancelled.');
+      }
+      return AuthActionResult.fail(msg);
     } catch (_) {
       return const AuthActionResult.fail(
         'Facebook Sign-In failed. Ensure Facebook is enabled in Firebase Console.',
