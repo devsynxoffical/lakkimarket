@@ -190,13 +190,7 @@ export function DashboardPage() {
 
         <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
           <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2.5 text-xs">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#176B45]/25 text-[#4ADE80] border border-[#176B45]/40 font-semibold">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E]" />
-                {isUrdu ? 'لائیو سسٹم منسلک' : 'Live System Online'}
-              </span>
-              <span className="text-[#9CA3AF]">{formattedDate}</span>
-            </div>
+            <p className="text-xs font-medium text-[#9CA3AF]">{formattedDate}</p>
 
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
               {getGreeting(isUrdu)},{' '}
