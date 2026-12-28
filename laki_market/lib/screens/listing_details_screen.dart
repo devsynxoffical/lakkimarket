@@ -46,6 +46,14 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
   List<ListingItem> _remoteRelated = const [];
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) AppScope.of(context).recordView(widget.listing.id);
+    });
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_fetchedRemote && BackendConfig.isApiEnabled) {
@@ -251,6 +259,10 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
       Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
       );
+      return;
+    }
+    if (widget.listing.effectiveOwnerId == state.userId) {
+      _toast('This is your own ad. Messages from buyers are in Chats.');
       return;
     }
     final thread = state.openOrCreateChat(widget.listing);
@@ -678,7 +690,7 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                             _MetaTag(
                               icon: Icons.visibility_outlined,
                               label:
-                                  '${state.viewsFor(item.id) > 0 ? state.viewsFor(item.id) : 1} views',
+                                  '${state.viewsFor(item.id)} views',
                             ),
                           ],
                         ),

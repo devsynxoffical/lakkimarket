@@ -12,6 +12,7 @@ import {
   getMonetizationConfig,
   hasPaidActiveShopSubscription,
 } from '../../utils/payment_receipt';
+import { reviewStatusAfterSellerEdit } from './listing_review';
 import {
   CreateListingInput,
   MyListingsQuery,
@@ -90,6 +91,8 @@ export interface ListingDto {
   contactPhone: string | null;
   whatsappPhone: string | null;
   sameAsContactWhatsapp: boolean;
+  chatOnly: boolean;
+  hidePhone: boolean;
   latitude: number | null;
   longitude: number | null;
   listingLanguage: string;
@@ -148,6 +151,8 @@ function toListingDto(
     contactPhone: listing.contactPhone,
     whatsappPhone: listing.whatsappPhone,
     sameAsContactWhatsapp: listing.sameAsContactWhatsapp,
+    chatOnly: listing.chatOnly,
+    hidePhone: listing.hidePhone,
     latitude: listing.latitude !== null ? Number(listing.latitude) : null,
     longitude: listing.longitude !== null ? Number(listing.longitude) : null,
     listingLanguage: listing.listingLanguage,
@@ -176,6 +181,20 @@ function toListingDto(
     })),
     isFavorited: favoritedIds ? favoritedIds.has(listing.id) : false,
   };
+}
+
+/** Removes the seller's numbers for buyers when the ad hides them. */
+export function hideContactNumbers<
+  T extends {
+    chatOnly: boolean;
+    hidePhone: boolean;
+    contactPhone: string | null;
+    whatsappPhone: string | null;
+  },
+>(listing: T): T {
+  return listing.chatOnly || listing.hidePhone
+    ? { ...listing, contactPhone: null, whatsappPhone: null }
+    : listing;
 }
 
 function isWildcardFilter(value: string | undefined, wildcards: string[]): boolean {
@@ -534,7 +553,10 @@ export class ListingService {
     ]);
 
     return {
-      items: items.map((item) => toListingDto(item, favoritedIds)),
+      items: items.map((item) => {
+        const dto = toListingDto(item, favoritedIds);
+        return item.sellerId === viewerUserId ? dto : hideContactNumbers(dto);
+      }),
       pagination: {
         page: query.page,
         limit: query.limit,
@@ -621,18 +643,28 @@ export class ListingService {
       isFavorited = Boolean(fav);
     }
 
-    if (!isOwner && isPubliclyVisible) {
-      await this.prisma.listing.update({
-        where: { id: listing.id },
-        data: { viewsCount: { increment: 1 } },
+    // Each account counts once per ad; owners and guests are not counted.
+    if (viewerUserId && !isOwner && isPubliclyVisible) {
+      const isNewViewer = await this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.listingView.createMany({
+          data: [{ listingId: listing.id, userId: viewerUserId }],
+          skipDuplicates: true,
+        });
+        if (count === 0) return false;
+        await tx.listing.update({
+          where: { id: listing.id },
+          data: { viewsCount: { increment: 1 } },
+        });
+        return true;
       });
-      listing.viewsCount += 1;
+      if (isNewViewer) listing.viewsCount += 1;
     }
 
-    return toListingDto(
+    const dto = toListingDto(
       listing,
       isFavorited ? new Set([listing.id]) : undefined,
     );
+    return isOwner || isStaff ? dto : hideContactNumbers(dto);
   }
 
   private async getOwnedListingOrThrow(listingId: string, actorUserId: string) {
@@ -683,7 +715,28 @@ export class ListingService {
       }
     }
 
+    const attributesKey = (attrs: Array<[string, string]>) =>
+      JSON.stringify([...attrs].sort((a, b) => a[0].localeCompare(b[0])));
+    const contentChanged =
+      nextCategoryId !== existing.categoryId ||
+      nextSubcategoryId !== existing.subcategoryId ||
+      (['title', 'description', 'titleUr', 'descriptionUr'] as const).some(
+        (field) =>
+          input[field] !== undefined &&
+          (input[field] ?? null) !== (existing[field] ?? null),
+      ) ||
+      (input.attributes !== undefined &&
+        attributesKey(input.attributes.map((a) => [a.key, a.value])) !==
+          attributesKey(
+            existing.attributes.map((a) => [a.attributeKey, a.attributeValue]),
+          ));
+
     const updated = await this.prisma.$transaction(async (tx) => {
+      const nextStatus = await reviewStatusAfterSellerEdit(
+        tx,
+        existing,
+        contentChanged,
+      );
       if (input.attributes !== undefined) {
         await tx.listingAttribute.deleteMany({
           where: { listingId },
@@ -702,6 +755,7 @@ export class ListingService {
       return tx.listing.update({
         where: { id: listingId },
         data: {
+          ...(nextStatus ? { status: nextStatus } : {}),
           ...(input.categoryId !== undefined
             ? { categoryId: input.categoryId }
             : {}),

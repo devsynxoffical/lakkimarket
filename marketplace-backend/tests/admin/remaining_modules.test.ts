@@ -466,6 +466,7 @@ function createRemainingModulesMockPrisma() {
       count: async () => 0,
     },
     moderationHistory: {
+      findFirst: async () => null,
       create: async ({ data }: { data: Record<string, unknown> }) => {
         moderationHistory.push(data);
         return data;

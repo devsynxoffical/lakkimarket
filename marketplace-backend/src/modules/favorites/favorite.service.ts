@@ -1,5 +1,6 @@
 import { ListingStatus, PrismaClient } from '@prisma/client';
 import { AppError } from '../../middleware/error_handler';
+import { hideContactNumbers } from '../listings/listing.service';
 
 const uuidRegex =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -49,7 +50,7 @@ export class FavoriteService {
       favoriteId: fav.id,
       favoritedAt: fav.createdAt.toISOString(),
       listing: {
-        ...fav.listing,
+        ...hideContactNumbers(fav.listing),
         price: Number(fav.listing.price),
         isFavorited: true,
       },

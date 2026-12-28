@@ -98,6 +98,7 @@ function createMarketplaceMockPrisma() {
   const listings: ListingRow[] = [];
   const attributes = new Map<string, Array<{ attributeKey: string; attributeValue: string }>>();
   const favorites: Array<{ id: string; userId: string; listingId: string; createdAt: Date }> = [];
+  const listingViews = new Set<string>();
   const appSettings: Record<string, unknown> = {
     listing_moderation: { autoApprove: true, defaultExpiryDays: 30 },
   };
@@ -300,6 +301,21 @@ function createMarketplaceMockPrisma() {
         return hydrateListing(listings[idx]);
       },
     },
+    listingView: {
+      createMany: async ({
+        data,
+      }: {
+        data: Array<{ listingId: string; userId: string }>;
+      }) => {
+        const key = `${data[0].listingId}:${data[0].userId}`;
+        if (listingViews.has(key)) return { count: 0 };
+        listingViews.add(key);
+        return { count: 1 };
+      },
+    },
+    moderationHistory: {
+      create: async ({ data }: { data: Record<string, unknown> }) => data,
+    },
     favorite: {
       findMany: async ({ where }: { where: { userId: string } }) =>
         favorites
@@ -347,10 +363,11 @@ function createMarketplaceMockPrisma() {
 
   return {
     prisma: client as unknown as PrismaClient,
+    appSettings,
+    listings,
     catMobilesId,
     subPhonesId,
     catAnnouncementId,
-    appSettings,
   };
 }
 
@@ -502,6 +519,62 @@ test('Listings, Search & Favorites APIs: create, search, ownership, lifecycle, a
       data: { viewsCount: number; isFavorited: boolean };
     };
     assert.equal(detailBody.data.viewsCount, 1);
+
+    // 6b. Same account again, the owner, and guests do not add views
+    for (const token of ['buyer-token', 'seller-token', null]) {
+      const res = await fetch(`${baseUrl}/api/v1/listings/${listingId}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const body = (await res.json()) as { data: { viewsCount: number } };
+      assert.equal(body.data.viewsCount, 1);
+    }
+
+    // 6c. With manual approval, only content edits send an ad back for review
+    const editListing = async (payload: Record<string, unknown>) => {
+      const res = await fetch(`${baseUrl}/api/v1/listings/${listingId}`, {
+        method: 'PATCH',
+        headers: {
+          Authorization: 'Bearer seller-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+      assert.equal(res.status, 200);
+      return ((await res.json()) as { data: { status: string; price: number } })
+        .data;
+    };
+    mock.appSettings.listing_moderation = { autoApprove: false };
+    const priceEdit = await editListing({
+      title: 'Samsung Galaxy A54 5G',
+      price: 70000,
+    });
+    assert.equal(priceEdit.price, 70000);
+    assert.equal(priceEdit.status, 'APPROVED');
+    const titleEdit = await editListing({ title: 'Something else entirely' });
+    assert.equal(titleEdit.status, 'PENDING');
+    mock.appSettings.listing_moderation = { autoApprove: true };
+
+    // 6d. "Do not show my number" hides both numbers from everyone but the owner
+    const readPhones = async (token: string) => {
+      const res = await fetch(`${baseUrl}/api/v1/listings/${listingId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const { data } = (await res.json()) as {
+        data: { contactPhone: string | null; whatsappPhone: string | null };
+      };
+      return [data.contactPhone, data.whatsappPhone];
+    };
+    const numbers = {
+      contactPhone: '03001234567',
+      whatsappPhone: '03007654321',
+      sameAsContactWhatsapp: false,
+    };
+    await editListing({ ...numbers, hidePhone: true });
+    mock.listings.forEach((l) => (l.status = 'APPROVED'));
+    assert.deepEqual(await readPhones('buyer-token'), [null, null]);
+    assert.ok((await readPhones('seller-token')).every(Boolean));
+    await editListing({ hidePhone: false });
+    assert.ok((await readPhones('buyer-token')).every(Boolean));
     assert.equal(detailBody.data.isFavorited, true);
 
     // 7. Seller pauses, resumes, marks as sold, and deletes

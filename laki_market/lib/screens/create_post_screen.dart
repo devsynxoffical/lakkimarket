@@ -1159,7 +1159,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
     final attributes = _collectAttributes();
     final result = _isEditing
-        ? AppScope.of(context).updatePost(
+        ? await AppScope.of(context).updatePost(
             id: widget.editingListing!.id,
             title: effectiveTitle,
             pricePkr: price,
@@ -1227,11 +1227,20 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            BackendConfig.isApiEnabled
-                ? 'Post updated!'
-                : 'Post updated locally on this device.',
+            !BackendConfig.isApiEnabled
+                ? 'Post updated locally on this device.'
+                : result.mediaUploadFailed
+                    ? 'Post updated, but some photo or video changes were not saved. Please edit it and try again.'
+                    : AppScope.of(context)
+                                .byId(widget.editingListing!.id)
+                                ?.status ==
+                            PostStatus.pendingApproval
+                        ? 'Post updated. Buyers will see it after admin approval.'
+                        : 'Post updated!',
           ),
-          backgroundColor: AppColors.primaryGreen,
+          backgroundColor: result.mediaUploadFailed
+              ? AppColors.accentRed
+              : AppColors.primaryGreen,
         ),
       );
       Navigator.of(context).pop();
@@ -1285,7 +1294,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         ),
         content: Text(
           result.mediaUploadFailed
-              ? 'Your ad was submitted, but some photos or video could not be uploaded. Please check your internet connection, then delete this ad and post it again.'
+              ? 'Your ad was submitted, but some photos or video could not be uploaded. Please check your internet connection, then edit this ad and add them again.'
               : 'Your ad has been submitted and will be published after admin approval.',
         ),
         actions: [

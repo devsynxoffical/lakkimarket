@@ -162,6 +162,7 @@ model User {
   addresses           Address[]
   listings            Listing[]
   favorites           Favorite[]
+  listingViews ListingView[]
   buyerConversations  Conversation[]      @relation("ConversationBuyer")
   sellerConversations Conversation[]      @relation("ConversationSeller")
   sentMessages        Message[]
@@ -449,6 +450,7 @@ model Listing {
   location      Location?          @relation(fields: [locationId], references: [id], onDelete: SetNull)
   images        ListingImage[]
   favorites     Favorite[]
+  views         ListingView[]
   attributes    ListingAttribute[]
   conversations Conversation[]
   reports       ListingReport[]
@@ -515,6 +517,20 @@ model Favorite {
   @@unique([userId, listingId])
   @@index([userId])
   @@map("favorites")
+}
+
+model ListingView {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  listingId String   @map("listing_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([listingId, userId])
+  @@index([userId])
+  @@map("listing_views")
 }
 
 model ListingAttribute {

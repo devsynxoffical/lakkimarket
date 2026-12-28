@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../config/backend_config.dart';
@@ -25,6 +27,8 @@ class _ChatDetailsScreenState extends State<ChatDetailsScreen>
   final _inputFocusNode = FocusNode();
   int _lastMessageCount = -1;
   double _lastBottomInset = 0;
+  Timer? _pollTimer;
+  bool _isPolling = false;
 
   @override
   void initState() {
@@ -33,7 +37,45 @@ class _ChatDetailsScreenState extends State<ChatDetailsScreen>
     _inputFocusNode.addListener(_onInputFocusChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scrollToBottom(animate: false);
+      _openConversation();
     });
+    _startPolling();
+  }
+
+  Future<void> _openConversation() async {
+    if (!mounted) return;
+    final state = AppScope.of(context);
+    // Find an earlier conversation about this ad before loading messages.
+    await state.refreshChats();
+    await _pollMessages();
+  }
+
+  void _startPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 4),
+      (_) => _pollMessages(),
+    );
+  }
+
+  Future<void> _pollMessages() async {
+    if (!mounted || _isPolling) return;
+    _isPolling = true;
+    try {
+      await AppScope.of(context).loadChatMessages(widget.threadId);
+    } finally {
+      _isPolling = false;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _pollMessages();
+      _startPolling();
+    } else if (state == AppLifecycleState.paused) {
+      _pollTimer?.cancel();
+    }
   }
 
   void _onInputFocusChanged() {
@@ -77,6 +119,7 @@ class _ChatDetailsScreenState extends State<ChatDetailsScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _pollTimer?.cancel();
     _inputFocusNode.removeListener(_onInputFocusChanged);
     _inputFocusNode.dispose();
     _scrollController.dispose();
@@ -84,11 +127,15 @@ class _ChatDetailsScreenState extends State<ChatDetailsScreen>
     super.dispose();
   }
 
-  void _send() {
+  Future<void> _send() async {
     final text = _messageController.text.trim();
     if (text.isEmpty) return;
-    final res = AppScope.of(context).sendMessage(widget.threadId, text);
-    if (!res.success && mounted) {
+    _messageController.clear();
+    final res = await AppScope.of(context).sendMessage(widget.threadId, text);
+    if (!mounted) return;
+    if (!res.success) {
+      // Give the text back so it can be sent again.
+      if (_messageController.text.isEmpty) _messageController.text = text;
       final l10n = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -98,7 +145,6 @@ class _ChatDetailsScreenState extends State<ChatDetailsScreen>
       );
       return;
     }
-    _messageController.clear();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scrollToBottom(animate: true);
     });
@@ -285,7 +331,7 @@ class _ChatDetailsScreenState extends State<ChatDetailsScreen>
                         backgroundColor:
                             AppColors.primaryGreen.withValues(alpha: 0.14),
                         child: Text(
-                          thread.peerName[0],
+                          thread.peerName.isEmpty ? 'U' : thread.peerName[0],
                           style: const TextStyle(
                             fontWeight: FontWeight.w700,
                             color: AppColors.primaryGreen,

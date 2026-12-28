@@ -12,7 +12,9 @@ class ChatsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final chats = state.chats;
+    // Chats opened without sending anything are not conversations yet.
+    final chats =
+        state.chats.where((c) => c.lastMessage.isNotEmpty).toList();
 
     return SafeArea(
       child: Column(

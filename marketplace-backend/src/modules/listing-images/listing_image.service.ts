@@ -11,6 +11,7 @@ import {
   validateUploadedImageFile,
   validateUploadedVideoFile,
 } from '../../middleware/upload.middleware';
+import { reviewStatusAfterSellerEdit } from '../listings/listing_review';
 import { ReorderListingImagesInput } from './listing_image.validation';
 
 const uuidRegex =
@@ -32,6 +33,8 @@ export class ListingImageService {
       select: {
         id: true,
         sellerId: true,
+        status: true,
+        visibility: true,
         deletedAt: true,
         images: {
           orderBy: { sortOrder: 'asc' },
@@ -153,6 +156,14 @@ export class ListingImageService {
             },
           });
           created.push(item);
+        }
+
+        const nextStatus = await reviewStatusAfterSellerEdit(tx, listing, true);
+        if (nextStatus) {
+          await tx.listing.update({
+            where: { id: listingId },
+            data: { status: nextStatus },
+          });
         }
 
         return created;
@@ -287,6 +298,8 @@ export class ListingImageService {
       select: {
         id: true,
         sellerId: true,
+        status: true,
+        visibility: true,
         deletedAt: true,
         videoPublicId: true,
       },
@@ -308,17 +321,21 @@ export class ListingImageService {
     });
 
     try {
-      const updated = await this.prisma.listing.update({
-        where: { id: listingId },
-        data: {
-          videoUrl: uploaded.url,
-          videoPublicId: uploaded.publicId,
-        },
-        select: {
-          id: true,
-          videoUrl: true,
-          videoPublicId: true,
-        },
+      const updated = await this.prisma.$transaction(async (tx) => {
+        const nextStatus = await reviewStatusAfterSellerEdit(tx, listing, true);
+        return tx.listing.update({
+          where: { id: listingId },
+          data: {
+            videoUrl: uploaded.url,
+            videoPublicId: uploaded.publicId,
+            ...(nextStatus ? { status: nextStatus } : {}),
+          },
+          select: {
+            id: true,
+            videoUrl: true,
+            videoPublicId: true,
+          },
+        });
       });
 
       if (

@@ -431,7 +431,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       child: CompactListingCard(
                         item: item,
                         onTap: () {
-                          state.recordView(item.id);
                           Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) =>

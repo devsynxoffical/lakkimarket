@@ -945,6 +945,9 @@ class AppState extends ChangeNotifier {
     _isLoggedIn = false;
     _sessionExpired = false;
     _guestScrollPromptShown = false;
+    // The next account on this phone must not see this account's chats.
+    _chats = [];
+    _backendUserId = null;
     await _authService.signOut();
     await _backend.clearSession();
     notifyListeners();
@@ -1198,13 +1201,28 @@ class AppState extends ChangeNotifier {
     if (_recentlyViewedIds.length > 10) {
       _recentlyViewedIds.removeLast();
     }
-    final idx = _listings.indexWhere((e) => e.id == id);
-    if (idx >= 0) {
-      _listings[idx] = _listings[idx].copyWith(
-        viewsCount: _listings[idx].viewsCount + 1,
-      );
-      _persistCustomListings();
-    }
+    notifyListeners();
+    unawaited(_reportViewToBackend(id));
+  }
+
+  static final _serverIdPattern = RegExp(
+    r'^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$',
+    caseSensitive: false,
+  );
+
+  /// Opening an ad on the server counts one view per signed-in account, and
+  /// returns the shared total that every user sees.
+  Future<void> _reportViewToBackend(String id) async {
+    if (!BackendConfig.isApiEnabled || !_serverIdPattern.hasMatch(id)) return;
+    final res = await _api.get('/api/v1/listings/$id');
+    if (!res.ok || res.data is! Map<String, dynamic>) return;
+    final views =
+        ((res.data as Map<String, dynamic>)['viewsCount'] as num?)?.toInt();
+    if (views == null) return;
+    _listings = [
+      for (final e in _listings)
+        e.id == id ? e.copyWith(viewsCount: views) : e,
+    ];
     notifyListeners();
   }
 
@@ -1505,40 +1523,13 @@ class AppState extends ChangeNotifier {
     var mediaFailed = false;
     try {
       // 1. Resolve backend category UUID
-      String? categoryId;
-      final catsRes = await _api.get('/api/v1/categories');
-      final catsRaw = catsRes.data is List
-          ? catsRes.data as List
-          : (catsRes.data is Map<String, dynamic>
-              ? ((catsRes.data as Map<String, dynamic>)['categories'] as List? ??
-                  (catsRes.data as Map<String, dynamic>)['items'] as List? ??
-                  const [])
-              : const []);
-      if (catsRes.ok && catsRaw.isNotEmpty) {
-        final target = item.category.trim().toLowerCase();
-        for (final c in catsRaw.whereType<Map<String, dynamic>>()) {
-          final name = ((c['name'] as String?) ?? '').toLowerCase();
-          final slug = ((c['slug'] as String?) ?? '').toLowerCase();
-          if (name == target || slug == target || name.contains(target)) {
-            categoryId = c['id'] as String?;
-            break;
-          }
-        }
-        categoryId ??=
-            (catsRaw.firstOrNull as Map<String, dynamic>?)?['id'] as String?;
-      }
+      final (id: categoryId, error: categoryError) =
+          await _resolveCategoryId(item.category);
       if (categoryId == null || categoryId.isEmpty) {
-        return catsRes.message ?? 'Could not load marketplace categories.';
+        return categoryError ?? 'Could not load marketplace categories.';
       }
 
-      final condMap = {
-        'new': 'NEW',
-        'like new': 'LIKE_NEW',
-        'used': 'USED',
-        'for parts': 'FOR_PARTS',
-      };
-      final backendCondition =
-          condMap[item.condition.trim().toLowerCase()] ?? 'USED';
+      final backendCondition = _backendCondition(item.condition);
 
       // 2. Create listing or shop product in PostgreSQL
       final endpoint = isShopProduct && item.shopId != null
@@ -1559,7 +1550,7 @@ class AppState extends ChangeNotifier {
           if (!isShopProduct) 'isNegotiable': item.isNegotiable,
           if (item.brand != null && item.brand!.isNotEmpty) 'brand': item.brand,
           if (item.sellerPhone.isNotEmpty) 'contactPhone': item.sellerPhone,
-          if (!isShopProduct && item.whatsappPhone != null)
+          if (!isShopProduct && (item.whatsappPhone ?? '').isNotEmpty)
             'whatsappPhone': item.whatsappPhone,
           if (!isShopProduct) 'sameAsContactWhatsapp': item.sameAsContactWhatsapp,
           if (!isShopProduct) 'chatOnly': item.chatOnly,
@@ -1572,6 +1563,8 @@ class AppState extends ChangeNotifier {
             'descriptionUr': item.descriptionUr,
           if (!isShopProduct && item.videoDurationSeconds != null)
             'videoDurationSeconds': item.videoDurationSeconds,
+          if (!isShopProduct && item.attributes.isNotEmpty)
+            'attributes': _backendAttributes(item.attributes),
         },
       );
       if (!createRes.ok || createRes.data is! Map<String, dynamic>) {
@@ -1685,21 +1678,267 @@ class AppState extends ChangeNotifier {
     }
     if (mediaFailed) {
       onMediaUploadFailed?.call();
-      _notifications = [
-        AppNotification(
-          id: 'n_media_${DateTime.now().millisecondsSinceEpoch}',
-          title: 'Photos or video not uploaded',
-          body:
-              'Some media for "${item.title}" could not be uploaded, so buyers will not see it. Delete it and post it again.',
-          time: 'Just now',
-          kind: NotificationKind.rejected,
-          isUnread: true,
-        ),
-        ..._notifications,
-      ];
+      _addMediaFailedNotification(item.title);
       notifyListeners();
     }
     return null;
+  }
+
+  void _addMediaFailedNotification(String title) {
+    _notifications = [
+      AppNotification(
+        id: 'n_media_${DateTime.now().millisecondsSinceEpoch}',
+        title: 'Photos or video not uploaded',
+        body:
+            'Some media for "$title" could not be uploaded, so buyers will not see it. Edit the ad and add it again.',
+        time: 'Just now',
+        kind: NotificationKind.rejected,
+        isUnread: true,
+      ),
+      ..._notifications,
+    ];
+  }
+
+  Future<({String? id, String? error})> _resolveCategoryId(
+    String category, {
+    bool fallBackToFirst = true,
+  }) async {
+    final res = await _api.get('/api/v1/categories');
+    final data = res.data;
+    final raw = data is List
+        ? data
+        : (data is Map<String, dynamic>
+            ? (data['categories'] as List? ??
+                data['items'] as List? ??
+                const [])
+            : const []);
+    if (!res.ok || raw.isEmpty) return (id: null, error: res.message);
+    final target = (MarketplaceCategories.serverCategorySlugs[
+                MarketplaceCategories.normalizeCategory(category.trim())] ??
+            category.trim())
+        .toLowerCase();
+    for (final c in raw.whereType<Map<String, dynamic>>()) {
+      final name = ((c['name'] as String?) ?? '').toLowerCase();
+      final slug = ((c['slug'] as String?) ?? '').toLowerCase();
+      if (name == target || slug == target || name.contains(target)) {
+        return (id: c['id'] as String?, error: null);
+      }
+    }
+    if (!fallBackToFirst) {
+      return (id: null, error: 'This category is not available right now.');
+    }
+    return (
+      id: (raw.firstOrNull as Map<String, dynamic>?)?['id'] as String?,
+      error: null,
+    );
+  }
+
+  static String _backendCondition(String condition) =>
+      switch (condition.trim().toLowerCase().replaceAll('_', ' ')) {
+        'new' => 'NEW',
+        'like new' => 'LIKE_NEW',
+        'for parts' => 'FOR_PARTS',
+        _ => 'USED',
+      };
+
+  static List<Map<String, String>> _backendAttributes(
+    Map<String, String> attributes,
+  ) =>
+      [
+        for (final e in attributes.entries)
+          if (e.key.trim().isNotEmpty && e.value.trim().isNotEmpty)
+            {'key': e.key.trim(), 'value': e.value.trim()},
+      ];
+
+  static bool _isRemoteUrl(String path) =>
+      path.startsWith('http://') || path.startsWith('https://');
+
+  static bool _isLocalFile(String path) =>
+      path.isNotEmpty && !_isRemoteUrl(path) && !path.startsWith('assets/');
+
+  /// Saves an edited ad or shop product on the server, then its photos and
+  /// video. The local copy changes only after the server accepts the edit.
+  Future<BackendActionResult> _saveEditToBackend({
+    required ListingItem original,
+    required ListingItem edited,
+    required Map<String, dynamic> body,
+    required List<String>? images,
+    required String? videoPath,
+    required bool clearVideo,
+  }) async {
+    final id = original.id;
+    if (!_serverIdPattern.hasMatch(id)) {
+      return const BackendActionResult(
+        success: false,
+        errorKey:
+            'This ad was never sent to the server. Please delete it and post it again.',
+      );
+    }
+    if (MarketplaceCategories.normalizeCategory(edited.category) !=
+        MarketplaceCategories.normalizeCategory(original.category)) {
+      final category = await _resolveCategoryId(
+        edited.category,
+        fallBackToFirst: false,
+      );
+      if (category.id == null) {
+        return BackendActionResult(
+          success: false,
+          errorKey:
+              category.error ?? 'Could not load marketplace categories.',
+        );
+      }
+      body['categoryId'] = category.id;
+      if (!original.isShopOnly) body['subcategoryId'] = null;
+    }
+
+    final res = await _api.patch(
+      original.isShopOnly
+          ? '/api/v1/shops/${original.shopId}/products/$id'
+          : '/api/v1/listings/$id',
+      body: body,
+    );
+    if (!res.ok || res.data is! Map<String, dynamic>) {
+      return BackendActionResult(
+        success: false,
+        errorKey: res.message ?? 'Could not save your changes.',
+      );
+    }
+    final data = res.data as Map<String, dynamic>;
+    final serverItem = data['product'] as Map<String, dynamic>? ?? data;
+
+    var mediaFailed = false;
+    var photos = _photosFromJson(serverItem['images']);
+    if (images != null) {
+      final synced = await _syncEditedPhotos(id, original.images, images, photos);
+      photos = synced.photos;
+      mediaFailed = !synced.ok;
+    }
+
+    var videoUrl = serverItem['videoUrl'] as String?;
+    if (clearVideo && videoUrl != null) {
+      final del = await _api.delete('/api/v1/listings/$id/video');
+      if (del.ok) {
+        videoUrl = null;
+      } else {
+        mediaFailed = true;
+      }
+    } else if (!clearVideo && videoPath != null && _isLocalFile(videoPath)) {
+      final up = await _api.uploadFiles(
+        '/api/v1/listings/$id/video',
+        fieldName: 'video',
+        filePaths: [videoPath],
+        fields: {
+          if (edited.videoDurationSeconds != null)
+            'durationSeconds': '${edited.videoDurationSeconds}',
+        },
+      );
+      if (up.ok && up.data is Map<String, dynamic>) {
+        videoUrl = (up.data as Map<String, dynamic>)['videoUrl'] as String?;
+      } else {
+        mediaFailed = true;
+      }
+    }
+
+    var saved = edited.copyWith(
+      images: [for (final p in photos) p.url],
+      videoUrl: videoUrl,
+      clearVideo: videoUrl == null,
+    );
+    if (!original.isShopOnly) {
+      // Content edits can send the ad back for review, so read its new status.
+      final latest = await _api.get('/api/v1/listings/$id');
+      saved = latest.ok && latest.data is Map<String, dynamic>
+          ? _listingFromBackendJson(latest.data as Map<String, dynamic>)
+              .copyWith(ownerId: original.ownerId)
+          : saved.copyWith(
+              status: _listingFromBackendJson(serverItem).status,
+            );
+    }
+    _listings = [for (final e in _listings) e.id == id ? saved : e];
+    if (mediaFailed) _addMediaFailedNotification(saved.title);
+    _persistCustomListings();
+    notifyListeners();
+    return BackendActionResult(success: true, mediaUploadFailed: mediaFailed);
+  }
+
+  static List<({String id, String url})> _photosFromJson(dynamic raw) => [
+        if (raw is List)
+          for (final img in raw.whereType<Map<String, dynamic>>())
+            if (img['id'] is String && img['url'] is String)
+              (id: img['id'] as String, url: img['url'] as String),
+      ];
+
+  /// Makes the server photos match [wanted]: adds new files, removes photos
+  /// the seller took out of [before], and keeps the chosen order.
+  Future<({List<({String id, String url})> photos, bool ok})>
+      _syncEditedPhotos(
+    String id,
+    List<String> before,
+    List<String> wanted,
+    List<({String id, String url})> current,
+  ) async {
+    var ok = true;
+    final newFiles = wanted.where(_isLocalFile).toList();
+    var photos = [...current];
+    var uploaded = <({String id, String url})>[];
+
+    Future<void> removeDropped() async {
+      final dropped = photos
+          .where((p) => before.contains(p.url) && !wanted.contains(p.url))
+          .toList();
+      for (final photo in dropped) {
+        final res = await _api.delete('/api/v1/listings/$id/images/${photo.id}');
+        if (res.ok) {
+          photos.remove(photo);
+        } else {
+          ok = false;
+        }
+      }
+    }
+
+    // Upload before deleting so a failed upload never leaves the ad empty,
+    // unless the old photos have to go first to stay within the limit.
+    final deleteFirst =
+        photos.length + newFiles.length > BackendService.maxImagesPerPost;
+    if (deleteFirst) await removeDropped();
+    if (newFiles.isNotEmpty) {
+      final res = await _api.uploadFiles(
+        '/api/v1/listings/$id/images',
+        fieldName: 'images',
+        filePaths: newFiles,
+      );
+      uploaded = res.ok ? _photosFromJson(res.data) : [];
+      if (!res.ok) return (photos: photos, ok: false);
+      photos.addAll(uploaded);
+    }
+    if (!deleteFirst) await removeDropped();
+
+    final pendingUploads = [...uploaded];
+    final ordered = <({String id, String url})>[];
+    for (final path in wanted) {
+      final match = _isLocalFile(path)
+          ? (pendingUploads.isEmpty ? null : pendingUploads.removeAt(0))
+          : photos.where((p) => p.url == path).firstOrNull;
+      if (match != null && !ordered.contains(match)) ordered.add(match);
+    }
+    ordered.addAll(photos.where((p) => !ordered.contains(p)));
+    final orderChanged = [
+      for (var i = 0; i < ordered.length; i++) ordered[i] != photos[i],
+    ].contains(true);
+    if (orderChanged) {
+      final res = await _api.patch(
+        '/api/v1/listings/$id/images/reorder',
+        body: {
+          'imageIds': [for (final p in ordered) p.id],
+        },
+      );
+      if (res.ok) {
+        photos = ordered;
+      } else {
+        ok = false;
+      }
+    }
+    return (photos: photos, ok: ok);
   }
 
   ListingItem? byId(String id) =>
@@ -2028,7 +2267,7 @@ class AppState extends ChangeNotifier {
     return const BackendActionResult(success: true);
   }
 
-  BackendActionResult updatePost({
+  Future<BackendActionResult> updatePost({
     required String id,
     required String title,
     required int pricePkr,
@@ -2056,7 +2295,7 @@ class AppState extends ChangeNotifier {
     bool? chatOnly,
     bool? hidePhone,
     Map<String, String>? attributes,
-  }) {
+  }) async {
     if (videoDurationSeconds != null &&
         videoDurationSeconds > BackendService.maxVideoDuration.inSeconds) {
       return const BackendActionResult(
@@ -2076,7 +2315,7 @@ class AppState extends ChangeNotifier {
     if (!auth.success) return auth;
     final isAnnouncement = item.category == 'Announcement';
     if (title.trim().isEmpty ||
-        (!isAnnouncement && pricePkr <= 0) ||
+        (!isAnnouncement && item.category != 'Jobs' && pricePkr <= 0) ||
         description.trim().isEmpty) {
       return const BackendActionResult(
         success: false,
@@ -2084,7 +2323,7 @@ class AppState extends ChangeNotifier {
       );
     }
     final nextImages = images
-        ?.where(BackendService.isSupportedImagePath)
+        ?.where((p) => _isRemoteUrl(p) || BackendService.isSupportedImagePath(p))
         .take(BackendService.maxImagesPerPost)
         .toList();
     final nextVideo = clearVideo
@@ -2101,62 +2340,102 @@ class AppState extends ChangeNotifier {
         errorKey: 'invalid_post_images',
       );
     }
-    _listings = _listings
-        .map(
-          (e) => e.id == id
-              ? e.copyWith(
-                  title: title.trim(),
-                  pricePkr: pricePkr,
-                  category: category?.trim().isNotEmpty == true
-                      ? category!.trim()
-                      : e.category,
-                  subcategory: subcategory?.trim().isNotEmpty == true
-                      ? subcategory!.trim()
-                      : e.subcategory,
-                  description: description.trim(),
-                  province: province?.trim().isNotEmpty == true
-                      ? province!.trim()
-                      : e.province,
-                  district: district?.trim().isNotEmpty == true
-                      ? district!.trim()
-                      : e.district,
-                  area: area?.trim().isNotEmpty == true ? area!.trim() : e.area,
-                  sellerPhone: phone?.trim().isNotEmpty == true
-                      ? phone!.trim()
-                      : e.sellerPhone,
-                  whatsappPhone: (sameAsContactWhatsapp ?? e.sameAsContactWhatsapp)
-                      ? (phone?.trim().isNotEmpty == true
-                          ? phone!.trim()
-                          : e.sellerPhone)
-                      : (whatsappPhone?.trim().isNotEmpty == true
-                          ? whatsappPhone!.trim()
-                          : e.whatsappPhone),
-                  sameAsContactWhatsapp:
-                      sameAsContactWhatsapp ?? e.sameAsContactWhatsapp,
-                  latitude: latitude ?? e.latitude,
-                  longitude: longitude ?? e.longitude,
-                  listingLanguage: listingLanguage ?? e.listingLanguage,
-                  titleUr: titleUr?.trim().isEmpty == true
-                      ? null
-                      : (titleUr?.trim() ?? e.titleUr),
-                  descriptionUr: descriptionUr?.trim().isEmpty == true
-                      ? null
-                      : (descriptionUr?.trim() ?? e.descriptionUr),
-                  videoDurationSeconds:
-                      videoDurationSeconds ?? e.videoDurationSeconds,
-                  isNegotiable: isNegotiable ?? e.isNegotiable,
-                  images: nextImages,
-                  videoUrl: nextVideo,
-                  videoThumbnailPath: videoThumbnailPath ?? e.videoThumbnailPath,
-                  clearVideo: clearVideo,
-                  announcementColor: announcementColor ?? e.announcementColor,
-                  chatOnly: chatOnly ?? e.chatOnly,
-                  hidePhone: hidePhone ?? e.hidePhone,
-                  attributes: attributes ?? e.attributes,
-                )
-              : e,
-        )
-        .toList();
+    final categoryChanged = category != null &&
+        MarketplaceCategories.normalizeCategory(category) !=
+            MarketplaceCategories.normalizeCategory(item.category);
+    // The edit form does not show every saved detail, so keep the ones it
+    // left out unless the ad moved to another category.
+    final nextAttributes = {
+      if (!categoryChanged) ...item.attributes,
+      ...?attributes,
+    };
+    final edited = item.copyWith(
+      title: title.trim(),
+      pricePkr: pricePkr,
+      category: category?.trim().isNotEmpty == true
+          ? category!.trim()
+          : item.category,
+      subcategory: subcategory?.trim().isNotEmpty == true
+          ? subcategory!.trim()
+          : item.subcategory,
+      description: description.trim(),
+      province: province?.trim().isNotEmpty == true
+          ? province!.trim()
+          : item.province,
+      district: district?.trim().isNotEmpty == true
+          ? district!.trim()
+          : item.district,
+      area: area?.trim().isNotEmpty == true ? area!.trim() : item.area,
+      sellerPhone: phone?.trim().isNotEmpty == true
+          ? phone!.trim()
+          : item.sellerPhone,
+      whatsappPhone: (sameAsContactWhatsapp ?? item.sameAsContactWhatsapp)
+          ? (phone?.trim().isNotEmpty == true
+              ? phone!.trim()
+              : item.sellerPhone)
+          : (whatsappPhone?.trim().isNotEmpty == true
+              ? whatsappPhone!.trim()
+              : item.whatsappPhone),
+      sameAsContactWhatsapp:
+          sameAsContactWhatsapp ?? item.sameAsContactWhatsapp,
+      latitude: latitude ?? item.latitude,
+      longitude: longitude ?? item.longitude,
+      listingLanguage: listingLanguage ?? item.listingLanguage,
+      titleUr: titleUr?.trim().isEmpty == true
+          ? null
+          : (titleUr?.trim() ?? item.titleUr),
+      descriptionUr: descriptionUr?.trim().isEmpty == true
+          ? null
+          : (descriptionUr?.trim() ?? item.descriptionUr),
+      videoDurationSeconds:
+          videoDurationSeconds ?? item.videoDurationSeconds,
+      isNegotiable: isNegotiable ?? item.isNegotiable,
+      images: nextImages,
+      videoUrl: nextVideo,
+      videoThumbnailPath: videoThumbnailPath ?? item.videoThumbnailPath,
+      clearVideo: clearVideo,
+      announcementColor: announcementColor ?? item.announcementColor,
+      chatOnly: chatOnly ?? item.chatOnly,
+      hidePhone: hidePhone ?? item.hidePhone,
+      attributes: nextAttributes,
+    );
+    if (BackendConfig.isApiEnabled) {
+      return _saveEditToBackend(
+        original: item,
+        edited: edited,
+        body: {
+          'title': edited.title,
+          'description': edited.description,
+          'price': edited.pricePkr,
+          'province': edited.province,
+          'district': edited.district,
+          'area': edited.area,
+          'isNegotiable': edited.isNegotiable,
+          if (edited.sellerPhone.isNotEmpty) 'contactPhone': edited.sellerPhone,
+          if ((edited.whatsappPhone ?? '').isNotEmpty)
+            'whatsappPhone': edited.whatsappPhone,
+          'sameAsContactWhatsapp': edited.sameAsContactWhatsapp,
+          'chatOnly': edited.chatOnly,
+          'hidePhone': edited.hidePhone,
+          if (edited.latitude != null) 'latitude': edited.latitude,
+          if (edited.longitude != null) 'longitude': edited.longitude,
+          'listingLanguage': edited.listingLanguage,
+          'titleUr': titleUr?.trim().isNotEmpty == true ? titleUr!.trim() : null,
+          'descriptionUr': descriptionUr?.trim().isNotEmpty == true
+              ? descriptionUr!.trim()
+              : null,
+          if (clearVideo)
+            'videoDurationSeconds': null
+          else if (edited.videoDurationSeconds != null)
+            'videoDurationSeconds': edited.videoDurationSeconds,
+          'attributes': _backendAttributes(nextAttributes),
+        },
+        images: nextImages,
+        videoPath: nextVideo,
+        clearVideo: clearVideo,
+      );
+    }
+    _listings = [for (final e in _listings) e.id == id ? edited : e];
     _persistCustomListings();
     notifyListeners();
     return const BackendActionResult(success: true);
@@ -2205,6 +2484,9 @@ class AppState extends ChangeNotifier {
     _blockedUsers = {..._blockedUsers, userId: userName};
     await _backend.saveBlockedUsers(_blockedUsers);
     notifyListeners();
+    if (BackendConfig.isApiEnabled && _serverIdPattern.hasMatch(userId)) {
+      await _api.post('/api/v1/reports/blocks', body: {'userId': userId});
+    }
   }
 
   Future<void> unblockUser(String userId) async {
@@ -2213,6 +2495,9 @@ class AppState extends ChangeNotifier {
     _blockedUsers = next;
     await _backend.saveBlockedUsers(_blockedUsers);
     notifyListeners();
+    if (BackendConfig.isApiEnabled && _serverIdPattern.hasMatch(userId)) {
+      await _api.delete('/api/v1/reports/blocks/$userId');
+    }
   }
 
   Future<BackendActionResult> submitReport({
@@ -2277,7 +2562,7 @@ class AppState extends ChangeNotifier {
     return const BackendActionResult(success: true);
   }
 
-  BackendActionResult sendMessage(String threadId, String text) {
+  Future<BackendActionResult> sendMessage(String threadId, String text) async {
     if (!_isLoggedIn) {
       return const BackendActionResult(
         success: false,
@@ -2289,27 +2574,251 @@ class AppState extends ChangeNotifier {
       return const BackendActionResult(success: false, errorKey: 'empty_message');
     }
     final target = _chats.where((t) => t.id == threadId).firstOrNull;
-    if (target != null && _blockedUsers.containsKey(target.effectivePeerId)) {
+    if (target == null) {
+      return const BackendActionResult(success: false, errorKey: 'not_found');
+    }
+    if (_blockedUsers.containsKey(target.effectivePeerId)) {
       return const BackendActionResult(
         success: false,
         errorKey: 'user_is_blocked',
       );
     }
-    _chats = _chats.map((thread) {
-      if (thread.id != threadId) return thread;
-      final updated = [
-        ...thread.messages,
-        ChatMessage(text: trimmed, time: 'Now', isMe: true),
-      ];
-      return thread.copyWith(
+    final localId = 'local_${DateTime.now().microsecondsSinceEpoch}';
+    _updateChat(
+      threadId,
+      (t) => t.copyWith(
         lastMessage: trimmed,
         time: 'Now',
-        unreadCount: 0,
-        messages: updated,
+        messages: [
+          ...t.messages,
+          ChatMessage(id: localId, text: trimmed, time: 'Now', isMe: true),
+        ],
+      ),
+    );
+    notifyListeners();
+    if (!BackendConfig.isApiEnabled) {
+      return const BackendActionResult(success: true);
+    }
+
+    var conversationId = target.conversationId;
+    ApiResponse res;
+    if (conversationId.isEmpty) {
+      res = await _api.post(
+        '/api/v1/conversations',
+        body: {'listingId': target.listing.id},
       );
-    }).toList();
+      if (res.ok && res.data is Map<String, dynamic>) {
+        conversationId =
+            ((res.data as Map<String, dynamic>)['id'] as String?) ?? '';
+        _updateChat(
+          threadId,
+          (t) => t.copyWith(conversationId: conversationId),
+        );
+      }
+    } else {
+      res = const ApiResponse(ok: true, statusCode: 200);
+    }
+    if (conversationId.isNotEmpty) {
+      res = await _api.post(
+        '/api/v1/conversations/$conversationId/messages',
+        body: {'body': trimmed, 'clientMessageId': localId},
+      );
+    }
+    if (conversationId.isEmpty ||
+        !res.ok ||
+        res.data is! Map<String, dynamic>) {
+      _updateChat(threadId, (t) {
+        final remaining = t.messages.where((m) => m.id != localId).toList();
+        return t.copyWith(
+          lastMessage: remaining.lastOrNull?.text ?? '',
+          messages: remaining,
+        );
+      });
+      notifyListeners();
+      return BackendActionResult(
+        success: false,
+        errorKey: res.statusCode == 0
+            ? 'Message not sent. Please check your internet connection.'
+            : (res.message ?? 'Message not sent. Please try again.'),
+      );
+    }
+    final sent = _chatMessageFromJson(
+      res.data as Map<String, dynamic>,
+      isMe: true,
+    );
+    _updateChat(
+      threadId,
+      (t) => t.copyWith(
+        time: sent.time,
+        messages: [
+          for (final m in t.messages)
+            if (m.id == localId) sent else if (m.id != sent.id) m,
+        ],
+      ),
+    );
     notifyListeners();
     return const BackendActionResult(success: true);
+  }
+
+  void _updateChat(String threadId, ChatThread Function(ChatThread) update) {
+    _chats = [for (final t in _chats) t.id == threadId ? update(t) : t];
+  }
+
+  static String _chatTime(String? iso) {
+    final at = DateTime.tryParse(iso ?? '')?.toLocal();
+    if (at == null) return '';
+    final now = DateTime.now();
+    if (at.year != now.year || at.month != now.month || at.day != now.day) {
+      return '${at.day}/${at.month}/${at.year}';
+    }
+    final hour = at.hour % 12 == 0 ? 12 : at.hour % 12;
+    final minute = at.minute.toString().padLeft(2, '0');
+    return '$hour:$minute ${at.hour < 12 ? 'AM' : 'PM'}';
+  }
+
+  static ChatMessage _chatMessageFromJson(
+    Map<String, dynamic> j, {
+    required bool isMe,
+  }) =>
+      ChatMessage(
+        id: (j['id'] as String?) ?? '',
+        text: (j['body'] as String?) ?? '',
+        time: _chatTime(j['createdAt'] as String?),
+        isMe: isMe,
+      );
+
+  bool _isRefreshingChats = false;
+
+  /// Loads this account's conversations, so messages from other users appear.
+  Future<void> refreshChats() async {
+    if (!BackendConfig.isApiEnabled || !_isLoggedIn || _isRefreshingChats) {
+      return;
+    }
+    _isRefreshingChats = true;
+    final requestedFor = _userId;
+    try {
+      final res = await _api.get('/api/v1/conversations?limit=50');
+      if (!res.ok ||
+          res.data is! Map<String, dynamic> ||
+          !_isLoggedIn ||
+          _userId != requestedFor) {
+        return;
+      }
+      final items =
+          ((res.data as Map<String, dynamic>)['items'] as List<dynamic>? ??
+                  const [])
+              .whereType<Map<String, dynamic>>();
+      final merged = <ChatThread>[];
+      for (final j in items) {
+        final id = (j['id'] as String?) ?? '';
+        final peer = j['peer'] as Map<String, dynamic>? ?? const {};
+        final peerId = (peer['id'] as String?) ?? '';
+        final listingJson = j['listing'] as Map<String, dynamic>? ?? const {};
+        final listingId = (listingJson['id'] as String?) ?? '';
+        final iAmBuyer = peerId == j['sellerId'];
+        // Reuse the thread already open on this phone for the same chat.
+        final existing = _chats
+            .where(
+              (t) =>
+                  t.conversationId == id ||
+                  (t.conversationId.isEmpty &&
+                      iAmBuyer &&
+                      t.listing.id == listingId),
+            )
+            .firstOrNull;
+        final latest = j['latestMessage'] as Map<String, dynamic>?;
+        if (id.isEmpty || (latest == null && existing == null)) continue;
+        final peerName = ((peer['name'] as String?) ?? '').trim();
+        final image = listingJson['primaryImage'] as String?;
+        merged.add(
+          ChatThread(
+            id: existing?.id ?? id,
+            conversationId: id,
+            peerId: peerId,
+            peerName: peerName.isEmpty ? 'User' : peerName,
+            lastMessage:
+                (latest?['body'] as String?) ?? existing?.lastMessage ?? '',
+            time: _chatTime(latest?['createdAt'] as String?),
+            unreadCount: (j['unreadCount'] as num?)?.toInt() ?? 0,
+            messages: existing?.messages ?? const [],
+            listing: byId(listingId) ??
+                existing?.listing ??
+                ListingItem(
+                  id: listingId,
+                  title: (listingJson['title'] as String?) ?? '',
+                  pricePkr: (listingJson['price'] as num?)?.toInt() ?? 0,
+                  category: 'Other',
+                  province: '',
+                  district: '',
+                  area: '',
+                  timeAgo: '',
+                  postedLabel: '',
+                  description: '',
+                  sellerName: iAmBuyer ? peerName : _userName,
+                  sellerPhone: '',
+                  sellerSince: '',
+                  images: [if (image != null) image],
+                  ownerId: iAmBuyer ? peerId : _userId,
+                  hidePhone: true,
+                ),
+          ),
+        );
+      }
+      final mergedIds = merged.map((t) => t.id).toSet();
+      _chats = [
+        ...merged,
+        ..._chats.where((t) => !mergedIds.contains(t.id)),
+      ];
+      notifyListeners();
+    } finally {
+      _isRefreshingChats = false;
+    }
+  }
+
+  /// Loads the newest messages of an open chat and marks them as read.
+  Future<void> loadChatMessages(String threadId) async {
+    final thread = _chats.where((t) => t.id == threadId).firstOrNull;
+    if (!BackendConfig.isApiEnabled ||
+        !_isLoggedIn ||
+        thread == null ||
+        thread.conversationId.isEmpty) {
+      return;
+    }
+    final path = '/api/v1/conversations/${thread.conversationId}';
+    final res = await _api.get('$path/messages?limit=100');
+    if (!res.ok || res.data is! Map<String, dynamic>) return;
+    final rows =
+        ((res.data as Map<String, dynamic>)['items'] as List<dynamic>? ??
+                const [])
+            .whereType<Map<String, dynamic>>()
+            .toList();
+    final messages = [
+      for (final m in rows.reversed)
+        _chatMessageFromJson(m, isMe: m['senderId'] != thread.peerId),
+    ];
+    final ids = messages.map((m) => m.id).toSet();
+    final hasUnread =
+        rows.any((m) => m['senderId'] == thread.peerId && m['isRead'] != true);
+    _updateChat(
+      threadId,
+      (t) => t.copyWith(
+        lastMessage: messages.lastOrNull?.text,
+        time: messages.lastOrNull?.time,
+        unreadCount: 0,
+        messages: [
+          ...messages,
+          // Keep messages sent while this request was running.
+          ...t.messages.where(
+            (m) =>
+                !ids.contains(m.id) &&
+                (m.id.startsWith('local_') ||
+                    !thread.messages.any((old) => old.id == m.id)),
+          ),
+        ],
+      ),
+    );
+    notifyListeners();
+    if (hasUnread) await _api.patch('$path/read');
   }
 
   ChatThread openOrCreateChat(ListingItem listing) {
@@ -2318,10 +2827,11 @@ class AppState extends ChangeNotifier {
     final thread = ChatThread(
       id: 'chat_${listing.id}',
       peerName: listing.sellerName,
-      lastMessage: 'Assalam-o-Alaikum, is ${listing.title} still available?',
-      time: 'Now',
+      lastMessage: '',
+      time: '',
       unreadCount: 0,
       listing: listing,
+      peerId: listing.effectiveOwnerId,
       messages: const [],
     );
     _chats = [thread, ..._chats];
@@ -2353,7 +2863,9 @@ class AppState extends ChangeNotifier {
       title: (j['title'] as String?) ?? '',
       titleUr: j['titleUr'] as String?,
       pricePkr: (j['price'] as num?)?.toInt() ?? 0,
-      category: (categoryObj['name'] as String?) ?? 'Other',
+      category: MarketplaceCategories.normalizeCategory(
+        (categoryObj['name'] as String?) ?? 'Other',
+      ),
       subcategory: subcategoryObj['name'] as String?,
       province: (j['province'] as String?) ?? 'Khyber Pakhtunkhwa',
       district: (j['district'] as String?) ?? 'Lakki Marwat',
@@ -2380,7 +2892,24 @@ class AppState extends ChangeNotifier {
           : DateTime.tryParse(createdStr)?.millisecondsSinceEpoch ?? 0,
       isFeatured: j['isFeatured'] == true,
       isNegotiable: j['isNegotiable'] == true,
-      condition: (j['condition'] as String?) ?? 'Used',
+      condition: switch (j['condition']) {
+        'NEW' => 'New',
+        'LIKE_NEW' => 'Like New',
+        'FOR_PARTS' => 'For Parts',
+        _ => 'Used',
+      },
+      sameAsContactWhatsapp: j['sameAsContactWhatsapp'] != false,
+      chatOnly: j['chatOnly'] == true,
+      hidePhone: j['hidePhone'] == true,
+      latitude: (j['latitude'] as num?)?.toDouble(),
+      longitude: (j['longitude'] as num?)?.toDouble(),
+      listingLanguage: (j['listingLanguage'] as String?) ?? 'en',
+      videoDurationSeconds: (j['videoDurationSeconds'] as num?)?.toInt(),
+      attributes: {
+        for (final a in (j['attributes'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>())
+          '${a['key']}': '${a['value']}',
+      },
       brand: j['brand'] as String?,
       shopId: j['shopId'] as String?,
       visibility: visStr == 'SHOP_ONLY'
@@ -2597,6 +3126,7 @@ class AppState extends ChangeNotifier {
         .where(
           (c) =>
               c.listing.id == 'shop_${shop.id}' ||
+              c.listing.shopId == shop.id ||
               linked.contains(c.listing.id),
         )
         .toList();
@@ -3534,7 +4064,7 @@ class AppState extends ChangeNotifier {
     return const BackendActionResult(success: true);
   }
 
-  BackendActionResult updateShopProduct({
+  Future<BackendActionResult> updateShopProduct({
     required String shopId,
     required String productId,
     required String title,
@@ -3549,8 +4079,9 @@ class AppState extends ChangeNotifier {
     List<String>? images,
     String? videoUrl,
     int? videoDurationSeconds,
+    bool clearVideo = false,
     Map<String, String>? attributes,
-  }) {
+  }) async {
     if (!_isLoggedIn) {
       return const BackendActionResult(
         success: false,
@@ -3603,7 +4134,7 @@ class AppState extends ChangeNotifier {
       );
     }
 
-    _listings[index] = existing.copyWith(
+    final edited = existing.copyWith(
       title: title.trim(),
       pricePkr: pricePkr,
       category: category.trim(),
@@ -3616,8 +4147,28 @@ class AppState extends ChangeNotifier {
       area: location.trim(),
       brand: brand?.trim().isEmpty == true ? null : brand?.trim(),
       images: images != null && images.isNotEmpty ? images : existing.images,
+      videoDurationSeconds: videoDurationSeconds,
       attributes: attributes ?? existing.attributes,
     );
+    if (BackendConfig.isApiEnabled) {
+      return _saveEditToBackend(
+        original: existing,
+        edited: edited,
+        body: {
+          'title': edited.title,
+          'price': edited.pricePkr,
+          'condition': _backendCondition(edited.condition),
+          'description': edited.description,
+          'district': edited.district,
+          'area': edited.area,
+          if (brand != null) 'brand': brand.trim(),
+        },
+        images: images,
+        videoPath: videoUrl,
+        clearVideo: clearVideo,
+      );
+    }
+    _listings[index] = edited;
     _persistCustomListings();
     notifyListeners();
     return const BackendActionResult(success: true);
@@ -3727,6 +4278,14 @@ class AppState extends ChangeNotifier {
     if (!_isLoggedIn) return null;
     if (shop.ownerId == _userId) return null;
     if (_blockedUsers.containsKey(shop.ownerId)) return null;
+
+    if (BackendConfig.isApiEnabled) {
+      // Server chats belong to an ad, so a shop chat uses one of its products.
+      final product = shopProducts(shop.id)
+          .where((p) => _serverIdPattern.hasMatch(p.id))
+          .firstOrNull;
+      return product == null ? null : openOrCreateChat(product).id;
+    }
 
     final threadListingId = 'shop_${shop.id}';
     final existing = _chats

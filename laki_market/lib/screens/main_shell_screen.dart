@@ -28,11 +28,13 @@ class MainShellScreen extends StatefulWidget {
 class _MainShellScreenState extends State<MainShellScreen>
     with WidgetsBindingObserver {
   static const _feedRefreshInterval = Duration(seconds: 30);
+  static const _chatRefreshInterval = Duration(seconds: 15);
 
   late int _currentIndex = widget.initialIndex;
   DateTime? _lastBackPressedAt;
   Timer? _exitResetTimer;
   Timer? _feedRefreshTimer;
+  Timer? _chatRefreshTimer;
   Brightness? _lastBrightness;
 
   bool get _canExitOnBack {
@@ -45,15 +47,24 @@ class _MainShellScreenState extends State<MainShellScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _startFeedRefreshTimer();
+    _startRefreshTimers();
   }
 
-  void _startFeedRefreshTimer() {
+  void _startRefreshTimers() {
     _feedRefreshTimer?.cancel();
     _feedRefreshTimer = Timer.periodic(
       _feedRefreshInterval,
       (_) => _refreshFeed(),
     );
+    _chatRefreshTimer?.cancel();
+    _chatRefreshTimer = Timer.periodic(
+      _chatRefreshInterval,
+      (_) => _refreshChats(),
+    );
+  }
+
+  void _refreshChats() {
+    if (mounted) unawaited(AppScope.of(context).refreshChats());
   }
 
   void _refreshFeed() {
@@ -64,9 +75,11 @@ class _MainShellScreenState extends State<MainShellScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _refreshFeed();
-      _startFeedRefreshTimer();
+      _refreshChats();
+      _startRefreshTimers();
     } else if (state == AppLifecycleState.paused) {
       _feedRefreshTimer?.cancel();
+      _chatRefreshTimer?.cancel();
     }
   }
 
@@ -82,6 +95,7 @@ class _MainShellScreenState extends State<MainShellScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _feedRefreshTimer?.cancel();
+    _chatRefreshTimer?.cancel();
     _exitResetTimer?.cancel();
     super.dispose();
   }
@@ -124,6 +138,7 @@ class _MainShellScreenState extends State<MainShellScreen>
     }
     setState(() => _currentIndex = index);
     if (index == 0) _refreshFeed();
+    if (index == 3) _refreshChats();
   }
 
   @override

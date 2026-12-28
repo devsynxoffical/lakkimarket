@@ -25,6 +25,7 @@ import {
   getMonetizationConfig,
   hasPaidActiveShopSubscription,
 } from '../../utils/payment_receipt';
+import { wasListingApprovedBefore } from '../listings/listing_review';
 import { NotificationService } from '../notifications/notification.service';
 import {
   AdminCreateUserInput,
@@ -750,7 +751,8 @@ export class AdminService {
               })
             : null;
         const hasPaidShop = shop ? hasPaidActiveShopSubscription(shop) : false;
-        if (!hasPaidShop) {
+        // Re-approving an edited ad must not use up another free ad.
+        if (!hasPaidShop && !(await wasListingApprovedBefore(tx, listingId))) {
           await tx.user.update({
             where: { id: existing.sellerId },
             data: { freeAdsUsed: { increment: 1 } },

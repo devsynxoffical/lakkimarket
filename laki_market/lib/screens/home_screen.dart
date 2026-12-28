@@ -301,7 +301,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _openDetails(ListingItem item) {
-    AppScope.of(context).recordView(item.id);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ListingDetailsScreen(listing: item),

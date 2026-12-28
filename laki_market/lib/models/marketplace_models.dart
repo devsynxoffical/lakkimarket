@@ -363,8 +363,11 @@ class ChatMessage {
     required this.text,
     required this.time,
     required this.isMe,
+    this.id = '',
   });
 
+  /// Server message ID, or a `local_` ID while the message is being sent.
+  final String id;
   final String text;
   final String time;
   final bool isMe;
@@ -380,6 +383,7 @@ class ChatThread {
     required this.listing,
     required this.messages,
     this.peerId = '',
+    this.conversationId = '',
   });
 
   final String id;
@@ -391,6 +395,9 @@ class ChatThread {
   final List<ChatMessage> messages;
   final String peerId;
 
+  /// Server conversation ID; empty until the first message is sent.
+  final String conversationId;
+
   String get effectivePeerId =>
       peerId.isNotEmpty ? peerId : ListingItem._normalizeId(peerName);
 
@@ -399,6 +406,7 @@ class ChatThread {
     String? time,
     int? unreadCount,
     List<ChatMessage>? messages,
+    String? conversationId,
   }) {
     return ChatThread(
       id: id,
@@ -409,6 +417,7 @@ class ChatThread {
       listing: listing,
       messages: messages ?? this.messages,
       peerId: peerId,
+      conversationId: conversationId ?? this.conversationId,
     );
   }
 }

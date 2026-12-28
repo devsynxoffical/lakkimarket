@@ -704,7 +704,8 @@ class SavedPostsScreen extends StatelessWidget {
                                   ],
                                 ),
                                 const SizedBox(height: 12),
-                                Row(
+                                if (!item.chatOnly && !item.hidePhone)
+                                  Row(
                                   children: [
                                     Expanded(
                                       child: ElevatedButton.icon(

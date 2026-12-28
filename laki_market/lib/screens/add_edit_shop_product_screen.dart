@@ -239,7 +239,7 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
     if (!mounted) return;
     final state = AppScope.of(context);
     final res = _isEdit
-        ? state.updateShopProduct(
+        ? await state.updateShopProduct(
             shopId: widget.shop.id,
             productId: widget.existingProduct!.id,
             title: _nameCtrl.text,
@@ -252,6 +252,9 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
             location: _locationCtrl.text,
             brand: _brandCtrl.text,
             images: _images,
+            videoUrl: finalVideoPath,
+            videoDurationSeconds: _videoDurationSeconds,
+            clearVideo: _videoPath == null,
             attributes: attributes,
           )
         : state.createShopProduct(
@@ -284,7 +287,11 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          _isEdit ? 'Shop product updated.' : 'Product added to your shop.',
+          res.mediaUploadFailed
+              ? 'Product updated, but some photo or video changes were not saved. Please edit it and try again.'
+              : _isEdit
+                  ? 'Shop product updated.'
+                  : 'Product added to your shop.',
         ),
       ),
     );

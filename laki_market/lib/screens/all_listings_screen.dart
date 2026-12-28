@@ -95,7 +95,6 @@ class _AllListingsScreenState extends State<AllListingsScreen> {
                 final item = shown[index];
                 return InkWell(
                   onTap: () {
-                    state.recordView(item.id);
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => ListingDetailsScreen(listing: item),

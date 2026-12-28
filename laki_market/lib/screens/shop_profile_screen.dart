@@ -304,7 +304,7 @@ class ShopProfileScreen extends StatelessWidget {
     final threadId = state.openOrCreateShopChat(shop);
     if (threadId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to start chat with this seller.')),
+        const SnackBar(content: Text('This shop has no products to chat about yet.')),
       );
       return;
     }

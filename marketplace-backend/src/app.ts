@@ -53,6 +53,9 @@ export function createApp(deps: AppDependencies = {}) {
     deps.firebaseMessaging ?? defaultFirebaseMessagingProvider;
   const cloudinary = deps.cloudinary ?? defaultCloudinaryProvider;
 
+  // Railway's proxy forwards the real client IP. Without this, every user
+  // shares one rate-limit bucket.
+  app.set('trust proxy', 1);
   app.use(helmet());
   app.use(
     cors({
@@ -63,7 +66,9 @@ export function createApp(deps: AppDependencies = {}) {
   app.use(
     rateLimit({
       windowMs: 15 * 60 * 1000,
-      max: 300,
+      // The app polls for new ads and chat messages, and many mobile users
+      // share one carrier IP.
+      max: 3000,
       standardHeaders: true,
       legacyHeaders: false,
     }),
@@ -98,6 +103,15 @@ export function createApp(deps: AppDependencies = {}) {
     );
   });
 
+  app.use(
+    '/api/v1/auth',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      max: 300,
+      standardHeaders: true,
+      legacyHeaders: false,
+    }),
+  );
   app.use('/api/v1/auth', createAuthRouter(prisma, firebaseAuth));
   app.use('/', createShareRouter(prisma));
   app.use('/api/v1/banners', createBannerRouter(prisma, firebaseAuth, cloudinary));

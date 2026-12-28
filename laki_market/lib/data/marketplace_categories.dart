@@ -370,8 +370,33 @@ abstract final class MarketplaceCategories {
     ],
   };
 
+  /// Server category for each app category whose name differs there.
+  static const Map<String, String> serverCategorySlugs = {
+    'Mobiles': 'mobiles-and-tablets',
+    'Bikes': 'vehicles',
+    'Electronics & Home Appliances': 'electronics-and-home-appliances',
+    'Furniture & Home Decor': 'furniture-and-home-decor',
+    'Fashion & Beauty': 'fashion-and-beauty',
+    'Books, Sports & Hobbies': 'sports-and-hobbies',
+    'Business, Industrial & Agriculture': 'business-and-industrial-equipment',
+  };
+
   static String normalizeCategory(String category) {
     switch (category) {
+      // Names used by the server.
+      case 'Mobiles and Tablets':
+        return 'Mobiles';
+      case 'Electronics and Home Appliances':
+        return 'Electronics & Home Appliances';
+      case 'Furniture and Home Decor':
+        return 'Furniture & Home Decor';
+      case 'Fashion and Beauty':
+        return 'Fashion & Beauty';
+      case 'Sports and Hobbies':
+      case 'Books and Education':
+        return 'Books, Sports & Hobbies';
+      case 'Business and Industrial Equipment':
+        return 'Business, Industrial & Agriculture';
       case 'Motorcycles':
         return 'Bikes';
       case 'Property':
