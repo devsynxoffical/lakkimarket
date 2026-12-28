@@ -1518,6 +1518,57 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  Future<String?> _uploadPaymentProofIfLocal(String rawPath) async {
+    final trimmed = rawPath.trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    if (!BackendConfig.isApiEnabled) return null;
+    final res = await _api.uploadFiles(
+      '/api/v1/payments/upload-proof',
+      fieldName: 'proof',
+      filePaths: [trimmed],
+    );
+    if (res.ok && res.data is Map<String, dynamic>) {
+      final url = (res.data as Map<String, dynamic>)['url'] as String?;
+      if (url != null && url.isNotEmpty) return url;
+    }
+    return null;
+  }
+
+  Future<void> _submitAdReceiptRemote({
+    required String listingId,
+    required String referenceCode,
+    required String receiptPath,
+  }) async {
+    final proofUrl = await _uploadPaymentProofIfLocal(receiptPath);
+    await _api.post(
+      '/api/v1/payments/ad-receipt',
+      body: {
+        'listingId': listingId,
+        if (referenceCode.trim().length >= 3)
+          'referenceCode': referenceCode.trim(),
+        if (proofUrl != null && proofUrl.isNotEmpty) 'proofUrl': proofUrl,
+      },
+    );
+  }
+
+  Future<void> _submitShopRenewalRemote({
+    required String referenceCode,
+    required String receiptPath,
+  }) async {
+    final proofUrl = await _uploadPaymentProofIfLocal(receiptPath);
+    await _api.post(
+      '/api/v1/shops/me/renew',
+      body: {
+        if (referenceCode.trim().isNotEmpty)
+          'referenceCode': referenceCode.trim(),
+        if (proofUrl != null && proofUrl.isNotEmpty) 'proofUrl': proofUrl,
+      },
+    );
+  }
+
   BackendActionResult submitAdPaymentReceipt({
     required String listingId,
     String referenceCode = '',
@@ -1587,29 +1638,15 @@ class AppState extends ChangeNotifier {
     );
     if (BackendConfig.isApiEnabled) {
       unawaited(
-        _api.post(
-          '/api/v1/payments/ad-receipt',
-          body: {
-            'listingId': listingId,
-            if (hasRef) 'referenceCode': referenceCode.trim(),
-            if (hasReceipt) 'proofUrl': receiptPath.trim(),
-          },
+        _submitAdReceiptRemote(
+          listingId: listingId,
+          referenceCode: referenceCode,
+          receiptPath: receiptPath,
         ),
       );
     }
     _payments = [tx, ..._payments];
     unawaited(_backend.savePayments(_payments));
-    if (BackendConfig.isApiEnabled) {
-      unawaited(
-        _api.post(
-          '/api/v1/shops/me/renew',
-          body: {
-            'referenceCode': referenceCode.trim(),
-            'proofUrl': receiptPath.trim(),
-          },
-        ),
-      );
-    }
     _notifications = [
       AppNotification(
         id: 'n_rec_$nowMs',
@@ -2534,12 +2571,9 @@ class AppState extends ChangeNotifier {
     unawaited(_backend.savePayments(_payments));
     if (BackendConfig.isApiEnabled) {
       unawaited(
-        _api.post(
-          '/api/v1/shops/me/renew',
-          body: {
-            'referenceCode': referenceCode.trim(),
-            'proofUrl': receiptPath.trim(),
-          },
+        _submitShopRenewalRemote(
+          referenceCode: referenceCode,
+          receiptPath: receiptPath,
         ),
       );
     }
@@ -3768,11 +3802,13 @@ class AppState extends ChangeNotifier {
       orElse: () => promotionPackages.first,
     );
     if (BackendConfig.isApiEnabled) {
+      final uploadedProofUrl = await _uploadPaymentProofIfLocal(proofPath);
       final resp = await _api.post('/api/v1/promotions/apply', body: {
         'listingId': listingId,
         'packageId': packageId,
         'referenceCode': trimmedRef,
-        'proofUrl': proofPath,
+        if (uploadedProofUrl != null && uploadedProofUrl.isNotEmpty)
+          'proofUrl': uploadedProofUrl,
       });
       if (!resp.ok) {
         return BackendActionResult(

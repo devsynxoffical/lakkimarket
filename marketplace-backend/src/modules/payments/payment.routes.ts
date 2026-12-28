@@ -1,5 +1,10 @@
 import { PrismaClient } from '@prisma/client';
 import { NextFunction, Response, Router } from 'express';
+import multer from 'multer';
+import {
+  CloudinaryProvider,
+  defaultCloudinaryProvider,
+} from '../../config/cloudinary';
 import {
   FirebaseAuthProvider,
   FirebaseMessagingProvider,
@@ -17,14 +22,59 @@ import {
   listMyPaymentsQuerySchema,
 } from './payment.validation';
 
+const proofUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 8 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const allowed = new Set([
+      'image/jpeg',
+      'image/jpg',
+      'image/png',
+      'image/webp',
+    ]);
+    if (allowed.has(file.mimetype.toLowerCase())) {
+      cb(null, true);
+    } else {
+      cb(new AppError(400, 'Only JPEG, PNG, or WebP receipt images are allowed'));
+    }
+  },
+});
+
 export function createPaymentRouter(
   prisma: PrismaClient,
   firebaseAuth: FirebaseAuthProvider,
   firebaseMessaging?: FirebaseMessagingProvider,
+  cloudinary: CloudinaryProvider = defaultCloudinaryProvider,
 ): Router {
   const router = Router();
   const { requireAuth } = createAuthMiddleware({ prisma, firebaseAuth });
   const service = new PaymentService(prisma, firebaseMessaging);
+
+  router.post(
+    '/upload-proof',
+    requireAuth,
+    proofUpload.single('proof'),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) throw new AppError(401, 'Authentication required');
+        if (!req.file?.buffer) {
+          throw new AppError(400, 'Receipt image file ("proof") is required');
+        }
+        const uploaded = await cloudinary.uploadImage(req.file.buffer, {
+          folder: `lakki-market/payment-proofs/${req.authUser.id}`,
+          publicId: `proof_${Date.now()}`,
+        });
+        return sendSuccess(
+          res,
+          { url: uploaded.url, publicId: uploaded.publicId },
+          'Payment receipt image uploaded',
+          201,
+        );
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
 
   router.post(
     '/',

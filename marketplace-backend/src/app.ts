@@ -122,7 +122,7 @@ export function createApp(deps: AppDependencies = {}) {
   app.use('/api/v1/packages', createPackageRouter(prisma, firebaseAuth));
   app.use(
     '/api/v1/payments',
-    createPaymentRouter(prisma, firebaseAuth, firebaseMessaging),
+    createPaymentRouter(prisma, firebaseAuth, firebaseMessaging, cloudinary),
   );
   app.use('/api/v1/reviews', createReviewRouter(prisma, firebaseAuth));
   app.use('/api/v1/settings', createSettingRouter(prisma, firebaseAuth));

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Download, Eye, Search, XCircle } from 'lucide-react';
+import { CheckCircle2, Download, ExternalLink, Eye, RotateCcw, Search, XCircle } from 'lucide-react';
 import { adminApi } from '../lib/api';
 import { useToast } from '../context/ToastContext';
 import type { AdminPayment } from '../types/admin';
@@ -142,7 +142,7 @@ export function PaymentsPage() {
               ) : (
                 items.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-50/80">
-                    <td className="p-4">
+                    <td className="p-4" data-no-translate="true">
                       <p className="font-bold text-[#14181c]">{p.user?.name}</p>
                       <p className="text-xs text-slate-500 truncate max-w-xs">
                         {p.shop?.name || p.listing?.title || p.package?.name || p.user?.email}
@@ -156,7 +156,7 @@ export function PaymentsPage() {
                     <td className="p-4 font-extrabold text-[#176b45]">
                       PKR {p.amount.toLocaleString('en-US')}
                     </td>
-                    <td className="p-4 font-mono text-xs text-slate-700">
+                    <td className="p-4 font-mono text-xs text-slate-700" data-no-translate="true">
                       {p.referenceCode || '—'}
                     </td>
                     <td className="p-4">
@@ -196,6 +196,20 @@ export function PaymentsPage() {
                             </Button>
                           </>
                         )}
+                        {p.status === 'VERIFIED' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              if (confirm('Mark this payment as REFUNDED?')) {
+                                void handleVerify(p.id, 'REFUNDED', 'Refunded by admin');
+                              }
+                            }}
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            Refund
+                          </Button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -210,13 +224,79 @@ export function PaymentsPage() {
         open={Boolean(proofTarget)}
         onClose={() => setProofTarget(null)}
         title={`Payment Receipt — ${proofTarget?.referenceCode || ''}`}
+        maxWidth="max-w-2xl"
       >
-        {proofTarget?.proofUrl && (
-          <img
-            src={proofTarget.proofUrl}
-            alt="Payment receipt"
-            className="w-full max-h-[60vh] object-contain rounded-2xl border border-slate-200 bg-slate-50"
-          />
+        {proofTarget && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+              <div>
+                <p className="text-slate-400 font-semibold">Payer</p>
+                <p className="font-bold text-[#14181c]" data-no-translate="true">
+                  {proofTarget.user?.name || '—'}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-400 font-semibold">Amount</p>
+                <p className="font-extrabold text-[#176b45]">
+                  PKR {proofTarget.amount.toLocaleString('en-US')}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-400 font-semibold">Status</p>
+                <div className="mt-0.5">
+                  <StatusBadge status={proofTarget.status} />
+                </div>
+              </div>
+            </div>
+
+            {proofTarget.proofUrl && (
+              <div className="space-y-2">
+                <img
+                  src={proofTarget.proofUrl}
+                  alt="Payment receipt"
+                  className="w-full max-h-[55vh] object-contain rounded-2xl border border-slate-200 bg-slate-50"
+                />
+                <div className="flex justify-end">
+                  <a
+                    href={proofTarget.proofUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#176b45] hover:underline"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Open full receipt image
+                  </a>
+                </div>
+              </div>
+            )}
+
+            {proofTarget.status === 'PENDING' && (
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+                <Button
+                  variant="crimson"
+                  onClick={() => {
+                    const t = proofTarget;
+                    setProofTarget(null);
+                    setRejectTarget(t);
+                    setRejectNote('');
+                  }}
+                >
+                  <XCircle className="w-4 h-4" />
+                  Reject
+                </Button>
+                <Button
+                  onClick={() => {
+                    const id = proofTarget.id;
+                    setProofTarget(null);
+                    void handleVerify(id, 'VERIFIED');
+                  }}
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  Verify & Activate
+                </Button>
+              </div>
+            )}
+          </div>
         )}
       </Modal>
 
