@@ -100,6 +100,7 @@ export interface AdminUser {
   verificationStatus?: ShopVerificationStatus;
   freeAdsUsed?: number;
   freeAdsBonus?: number;
+  isProtected?: boolean;
   roles: RoleName[];
   createdAt: string;
 }

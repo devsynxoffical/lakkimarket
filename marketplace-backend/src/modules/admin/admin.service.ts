@@ -856,6 +856,7 @@ export class AdminService {
         verificationStatus: u.verificationStatus,
         freeAdsUsed: u.freeAdsUsed,
         freeAdsBonus: u.freeAdsBonus,
+        isProtected: this.isProtectedSuperAdmin(u),
         roles: u.roles.map((r) => r.role.name),
         createdAt: u.createdAt.toISOString(),
       })),
@@ -980,9 +981,7 @@ export class AdminService {
 
   private isProtectedSuperAdmin(
     target: { email?: string | null; firebaseUid?: string | null },
-    targetRoles: RoleName[],
   ): boolean {
-    if (targetRoles.includes(RoleName.SUPER_ADMIN)) return true;
     const seedEmails = (process.env.SEED_SUPER_ADMIN_EMAIL ?? '')
       .split(',')
       .map((s) => s.trim().toLowerCase())
@@ -1021,19 +1020,20 @@ export class AdminService {
         throw new AppError(404, 'User not found');
       }
       const targetRoles = target.roles.map((r) => r.role.name);
-      if (this.isProtectedSuperAdmin(target, targetRoles)) {
+      if (this.isProtectedSuperAdmin(target)) {
         throw new AppError(
           403,
-          'Forbidden: Protected Super Admin accounts cannot be deleted',
+          'Forbidden: Root Super Admin accounts cannot be deleted',
         );
       }
       if (
-        targetRoles.includes(RoleName.ADMIN) &&
+        (targetRoles.includes(RoleName.SUPER_ADMIN) ||
+          targetRoles.includes(RoleName.ADMIN)) &&
         !actorRoles.includes(RoleName.SUPER_ADMIN)
       ) {
         throw new AppError(
           403,
-          'Forbidden: only SUPER_ADMIN can delete an ADMIN account',
+          'Forbidden: only SUPER_ADMIN can delete an ADMIN or SUPER_ADMIN account',
         );
       }
 
@@ -1096,21 +1096,22 @@ export class AdminService {
 
       const targetRoles = target.roles.map((r) => r.role.name);
       if (
-        this.isProtectedSuperAdmin(target, targetRoles) &&
+        this.isProtectedSuperAdmin(target) &&
         input.status !== UserStatus.ACTIVE
       ) {
         throw new AppError(
           403,
-          'Forbidden: Protected Super Admin accounts cannot be suspended or blocked',
+          'Forbidden: Root Super Admin accounts cannot be suspended or blocked',
         );
       }
       if (
-        targetRoles.includes(RoleName.ADMIN) &&
+        (targetRoles.includes(RoleName.SUPER_ADMIN) ||
+          targetRoles.includes(RoleName.ADMIN)) &&
         !actorRoles.includes(RoleName.SUPER_ADMIN)
       ) {
         throw new AppError(
           403,
-          'Forbidden: only SUPER_ADMIN can modify an ADMIN account',
+          'Forbidden: only SUPER_ADMIN can modify an ADMIN or SUPER_ADMIN account',
         );
       }
 
@@ -1166,14 +1167,13 @@ export class AdminService {
         throw new AppError(404, 'User not found');
       }
 
-      const targetRoles = target.roles.map((r) => r.role.name);
       if (
-        this.isProtectedSuperAdmin(target, targetRoles) &&
+        this.isProtectedSuperAdmin(target) &&
         !uniqueRoles.includes(RoleName.SUPER_ADMIN)
       ) {
         throw new AppError(
           403,
-          'Forbidden: Protected Super Admin role cannot be removed',
+          'Forbidden: Root Super Admin role cannot be removed',
         );
       }
 

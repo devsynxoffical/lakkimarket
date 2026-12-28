@@ -336,7 +336,7 @@ export function UsersPage() {
                     </td>
                     <td className="p-4">
                       <div className="flex items-center justify-end gap-1.5">
-                        {u.roles.includes('SUPER_ADMIN') ? (
+                        {u.isProtected ? (
                           <span
                             title={
                               isUrdu
