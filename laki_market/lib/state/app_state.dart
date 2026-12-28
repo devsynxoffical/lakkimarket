@@ -1446,17 +1446,33 @@ class AppState extends ChangeNotifier {
     );
     _listings = [item, ..._listings];
     _persistCustomListings();
+    var postedItem = item;
+    var mediaUploadFailed = false;
     if (BackendConfig.isApiEnabled) {
-      final syncErr = await _syncListingAndMediaToBackend(item);
+      final countedFreePost =
+          !isAnnouncement && !hasActiveShopSubscription && !requiresPayment;
+      final postingUserId = _userId;
+      final syncErr = await _syncListingAndMediaToBackend(
+        item,
+        onCreated: (created) => postedItem = created,
+        onMediaUploadFailed: () => mediaUploadFailed = true,
+      );
       if (syncErr != null) {
+        // The ad never reached the server, so give the free post back.
+        if (countedFreePost && _userId == postingUserId && _freePostsUsed > 0) {
+          _freePostsUsed--;
+          unawaited(_backend.saveUserFreeAdsUsed(_userId, _freePostsUsed));
+        }
         _listings = _listings.where((e) => e.id != item.id).toList();
         _persistCustomListings();
         notifyListeners();
         return BackendActionResult(success: false, errorKey: syncErr);
       }
     }
-    if (requiresPayment) {
-      final refId = adReferenceIdFor(item);
+    // The server has the final say on whether this ad needs payment.
+    final needsPayment = postedItem.status == PostStatus.pendingPayment;
+    if (needsPayment) {
+      final refId = adReferenceIdFor(postedItem);
       _notifications = [
         AppNotification(
           id: 'n_pay_$nowMs',
@@ -1473,15 +1489,20 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     return BackendActionResult(
       success: true,
-      errorKey: requiresPayment ? 'payment_required:${item.id}' : null,
+      errorKey: needsPayment ? 'payment_required:${postedItem.id}' : null,
+      mediaUploadFailed: mediaUploadFailed,
     );
   }
 
   Future<String?> _syncListingAndMediaToBackend(
     ListingItem item, {
     bool isShopProduct = false,
+    ValueChanged<ListingItem>? onCreated,
+    VoidCallback? onMediaUploadFailed,
   }) async {
     if (!BackendConfig.isApiEnabled) return null;
+    var isCreated = false;
+    var mediaFailed = false;
     try {
       // 1. Resolve backend category UUID
       String? categoryId;
@@ -1565,11 +1586,25 @@ class AppState extends ChangeNotifier {
         return 'Server did not return listing ID.';
       }
 
+      isCreated = true;
+      final created = item.copyWith(
+        id: remoteId,
+        status: isShopProduct
+            ? null
+            : switch (dataMap['status']) {
+                'PENDING' => PostStatus.pendingApproval,
+                'PENDING_PAYMENT' => PostStatus.pendingPayment,
+                'APPROVED' => PostStatus.active,
+                _ => null,
+              },
+      );
+      onCreated?.call(created);
+
       // Replace temporary local ID with backend UUID so sync never duplicates.
       _listings = [
         for (final entry in _listings)
           if (entry.id == item.id)
-            entry.copyWith(id: remoteId)
+            entry.copyWith(id: remoteId, status: created.status)
           else if (entry.id != remoteId)
             entry,
       ];
@@ -1591,6 +1626,7 @@ class AppState extends ChangeNotifier {
           filePaths: localImages,
           fields: const {'mainIndex': '0'},
         );
+        if (!uploadRes.ok) mediaFailed = true;
         if (uploadRes.ok && uploadRes.data != null) {
           final uploadedUrls = <String>[];
           final rawData = uploadRes.data;
@@ -1631,7 +1667,7 @@ class AppState extends ChangeNotifier {
           !videoPath.startsWith('http://') &&
           !videoPath.startsWith('https://') &&
           !videoPath.startsWith('assets/')) {
-        await _api.uploadFiles(
+        final videoRes = await _api.uploadFiles(
           '/api/v1/listings/$remoteId/video',
           fieldName: 'video',
           filePaths: [videoPath],
@@ -1640,11 +1676,30 @@ class AppState extends ChangeNotifier {
               'durationSeconds': '${item.videoDurationSeconds}',
           },
         );
+        if (!videoRes.ok) mediaFailed = true;
       }
-      return null;
     } catch (e) {
-      return 'Could not reach server: $e';
+      if (!isCreated) return 'Could not reach server: $e';
+      // The ad itself is saved on the server; only its media is missing.
+      mediaFailed = true;
     }
+    if (mediaFailed) {
+      onMediaUploadFailed?.call();
+      _notifications = [
+        AppNotification(
+          id: 'n_media_${DateTime.now().millisecondsSinceEpoch}',
+          title: 'Photos or video not uploaded',
+          body:
+              'Some media for "${item.title}" could not be uploaded, so buyers will not see it. Delete it and post it again.',
+          time: 'Just now',
+          kind: NotificationKind.rejected,
+          isUnread: true,
+        ),
+        ..._notifications,
+      ];
+      notifyListeners();
+    }
+    return null;
   }
 
   ListingItem? byId(String id) =>

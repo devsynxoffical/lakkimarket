@@ -54,10 +54,17 @@ class AuthSession {
 }
 
 class BackendActionResult {
-  const BackendActionResult({required this.success, this.errorKey});
+  const BackendActionResult({
+    required this.success,
+    this.errorKey,
+    this.mediaUploadFailed = false,
+  });
 
   final bool success;
   final String? errorKey;
+
+  /// The action succeeded, but some photos or video did not reach the server.
+  final bool mediaUploadFailed;
 }
 
 /// Persistent local backend & security service backed by SharedPreferences.

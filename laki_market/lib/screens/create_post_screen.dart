@@ -1277,12 +1277,16 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       context: context,
       barrierDismissible: false,
       builder: (dialogCtx) => AlertDialog(
-        title: const Text(
-          'Ad Submitted',
-          style: TextStyle(fontWeight: FontWeight.w700),
+        title: Text(
+          result.mediaUploadFailed
+              ? 'Photos or Video Not Uploaded'
+              : 'Ad Submitted',
+          style: const TextStyle(fontWeight: FontWeight.w700),
         ),
-        content: const Text(
-          'Your ad has been submitted and will be published after admin approval.',
+        content: Text(
+          result.mediaUploadFailed
+              ? 'Your ad was submitted, but some photos or video could not be uploaded. Please check your internet connection, then delete this ad and post it again.'
+              : 'Your ad has been submitted and will be published after admin approval.',
         ),
         actions: [
           ElevatedButton(
