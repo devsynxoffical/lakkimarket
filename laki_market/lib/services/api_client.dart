@@ -97,7 +97,8 @@ class ApiClient {
   Future<ApiResponse> patch(String path, {Map<String, dynamic>? body}) =>
       request('PATCH', path, body: body);
 
-  Future<ApiResponse> delete(String path) => request('DELETE', path);
+  Future<ApiResponse> delete(String path, {Map<String, dynamic>? body}) =>
+      request('DELETE', path, body: body);
 
   /// The backend validates uploads by MIME type, so label each file correctly.
   static String _contentTypeFor(String filename) {

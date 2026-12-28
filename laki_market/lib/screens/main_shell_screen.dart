@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
+import '../services/push_notification_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../widgets/auth_widgets.dart';
+import 'chat_details_screen.dart';
 import 'chats_screen.dart';
 import 'create_post_screen.dart';
 import 'home_screen.dart';
@@ -36,6 +38,7 @@ class _MainShellScreenState extends State<MainShellScreen>
   Timer? _feedRefreshTimer;
   Timer? _chatRefreshTimer;
   Brightness? _lastBrightness;
+  final _pushSubscriptions = <StreamSubscription<PushMessage>>[];
 
   bool get _canExitOnBack {
     if (_currentIndex != 0 || _lastBackPressedAt == null) return false;
@@ -48,6 +51,68 @@ class _MainShellScreenState extends State<MainShellScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _startRefreshTimers();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _listenForPushes());
+  }
+
+  Future<void> _listenForPushes() async {
+    if (!mounted) return;
+    final push = AppScope.of(context).push;
+    _pushSubscriptions
+      ..add(push.openedMessages.listen(_openPush))
+      ..add(push.foregroundMessages.listen(_showPush));
+    final launchMessage = await push.takeLaunchMessage();
+    if (launchMessage != null) await _openPush(launchMessage);
+  }
+
+  /// Opens the chat a tapped notification is about.
+  Future<void> _openPush(PushMessage message) async {
+    final conversationId = message.conversationId;
+    if (!mounted || conversationId == null) return;
+    final state = AppScope.of(context);
+    if (!state.isLoggedIn) return;
+    await state.refreshChats();
+    if (!mounted) return;
+    final thread = state.chatByConversationId(conversationId);
+    if (thread == null) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      _onTabSelected(3);
+      return;
+    }
+    if (state.openChatIds.lastOrNull == thread.id) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChatDetailsScreen(threadId: thread.id),
+      ),
+    );
+  }
+
+  /// Phones do not show notifications for the app in use, so show it here.
+  Future<void> _showPush(PushMessage message) async {
+    final conversationId = message.conversationId;
+    if (!mounted || conversationId == null) return;
+    final state = AppScope.of(context);
+    if (!state.isLoggedIn) return;
+    await state.refreshChats();
+    if (!mounted) return;
+    final thread = state.chatByConversationId(conversationId);
+    if (thread != null && state.openChatIds.lastOrNull == thread.id) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            '${message.title}\n${message.body}',
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+          behavior: SnackBarBehavior.floating,
+          persist: false,
+          action: SnackBarAction(
+            label: state.isUrdu ? 'کھولیں' : 'Open',
+            onPressed: () => _openPush(message),
+          ),
+        ),
+      );
   }
 
   void _startRefreshTimers() {
@@ -97,6 +162,9 @@ class _MainShellScreenState extends State<MainShellScreen>
     _feedRefreshTimer?.cancel();
     _chatRefreshTimer?.cancel();
     _exitResetTimer?.cancel();
+    for (final subscription in _pushSubscriptions) {
+      subscription.cancel();
+    }
     super.dispose();
   }
 

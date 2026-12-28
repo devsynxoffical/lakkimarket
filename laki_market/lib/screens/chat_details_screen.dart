@@ -28,6 +28,7 @@ class _ChatDetailsScreenState extends State<ChatDetailsScreen>
   int _lastMessageCount = -1;
   double _lastBottomInset = 0;
   Timer? _pollTimer;
+  AppState? _state;
   bool _isPolling = false;
 
   @override
@@ -45,6 +46,8 @@ class _ChatDetailsScreenState extends State<ChatDetailsScreen>
   Future<void> _openConversation() async {
     if (!mounted) return;
     final state = AppScope.of(context);
+    _state = state;
+    state.openChatIds.add(widget.threadId);
     // Find an earlier conversation about this ad before loading messages.
     await state.refreshChats();
     await _pollMessages();
@@ -120,6 +123,7 @@ class _ChatDetailsScreenState extends State<ChatDetailsScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
+    _state?.openChatIds.remove(widget.threadId);
     _inputFocusNode.removeListener(_onInputFocusChanged);
     _inputFocusNode.dispose();
     _scrollController.dispose();

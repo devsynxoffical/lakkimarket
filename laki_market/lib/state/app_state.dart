@@ -14,6 +14,7 @@ import '../services/auth_service.dart';
 import '../services/backend_service.dart';
 import '../services/contact_service.dart';
 import '../services/location_service.dart';
+import '../services/push_notification_service.dart';
 import '../services/share_service.dart';
 import '../theme/app_theme.dart';
 
@@ -26,15 +27,18 @@ class AppState extends ChangeNotifier {
     ContactService? contactService,
     ShareService? shareService,
     AuthService? authService,
+    PushNotificationService? pushService,
     OwnerConfig? ownerConfig,
   })  : _backend = backendService ?? BackendService(),
         _locationService = locationService ?? LocationService(),
         _contactService = contactService ?? ContactService(),
         _shareService = shareService ?? ShareService(),
         _authService = authService ?? AuthService(),
+        push = pushService ?? PushNotificationService(),
         _ownerConfig = ownerConfig ?? OwnerConfig.defaultConfig;
 
   final BackendService _backend;
+  final PushNotificationService push;
   final LocationService _locationService;
   LocationService get locationService => _locationService;
   final ContactService _contactService;
@@ -798,6 +802,7 @@ class AppState extends ChangeNotifier {
           }
         }
       } catch (_) {}
+      unawaited(_registerForPush());
     }
   }
 
@@ -948,6 +953,8 @@ class AppState extends ChangeNotifier {
     // The next account on this phone must not see this account's chats.
     _chats = [];
     _backendUserId = null;
+    // Needs the account's sign-in, so it has to run before signing out.
+    await _unregisterFromPush();
     await _authService.signOut();
     await _backend.clearSession();
     notifyListeners();
@@ -1054,7 +1061,55 @@ class AppState extends ChangeNotifier {
   void setNotificationsEnabled(bool enabled) {
     _notificationsEnabled = enabled;
     unawaited(_backend.saveNotificationsEnabled(enabled));
+    if (BackendConfig.isApiEnabled && _isLoggedIn) {
+      unawaited(
+        _api.patch(
+          '/api/v1/users/me',
+          body: {
+            'settings': {'notificationsEnabled': enabled},
+          },
+        ),
+      );
+      unawaited(enabled ? _registerForPush() : _unregisterFromPush());
+    }
     notifyListeners();
+  }
+
+  StreamSubscription<String>? _pushTokenSubscription;
+  String? _pushToken;
+
+  /// Links this phone to the signed-in account for push notifications.
+  Future<void> _registerForPush() async {
+    if (!BackendConfig.isApiEnabled || !_isLoggedIn || !_notificationsEnabled) {
+      return;
+    }
+    final requestedFor = _userId;
+    _pushTokenSubscription ??= push.tokenRefreshes.listen(_sendPushToken);
+    final token = await push.requestToken();
+    if (token != null && _userId == requestedFor) await _sendPushToken(token);
+  }
+
+  Future<void> _sendPushToken(String token) async {
+    if (!_isLoggedIn || !_notificationsEnabled) return;
+    _pushToken = token;
+    await _api.post(
+      '/api/v1/notifications/device-token',
+      body: {'token': token, 'platform': push.platform},
+    );
+  }
+
+  Future<void> _unregisterFromPush() async {
+    final token = _pushToken;
+    _pushToken = null;
+    if (token == null) return;
+    // Do not hold up signing out when the phone is offline.
+    await Future.wait([
+      _api.delete(
+        '/api/v1/notifications/device-token',
+        body: {'token': token},
+      ),
+      push.deleteToken(),
+    ]).timeout(const Duration(seconds: 5), onTimeout: () => const []);
   }
 
   void _saveAndSyncPrivacy() {
@@ -2687,92 +2742,96 @@ class AppState extends ChangeNotifier {
         isMe: isMe,
       );
 
-  bool _isRefreshingChats = false;
+  Future<void>? _chatRefresh;
+
+  /// IDs of the chats on screen, newest last. These need no message alert.
+  final List<String> openChatIds = [];
+
+  ChatThread? chatByConversationId(String conversationId) => chats
+      .where((c) => c.conversationId == conversationId)
+      .firstOrNull;
 
   /// Loads this account's conversations, so messages from other users appear.
-  Future<void> refreshChats() async {
-    if (!BackendConfig.isApiEnabled || !_isLoggedIn || _isRefreshingChats) {
+  /// Calls made while a refresh is running wait for that refresh.
+  Future<void> refreshChats() =>
+      _chatRefresh ??= _loadChats().whenComplete(() => _chatRefresh = null);
+
+  Future<void> _loadChats() async {
+    if (!BackendConfig.isApiEnabled || !_isLoggedIn) return;
+    final requestedFor = _userId;
+    final res = await _api.get('/api/v1/conversations?limit=50');
+    if (!res.ok ||
+        res.data is! Map<String, dynamic> ||
+        !_isLoggedIn ||
+        _userId != requestedFor) {
       return;
     }
-    _isRefreshingChats = true;
-    final requestedFor = _userId;
-    try {
-      final res = await _api.get('/api/v1/conversations?limit=50');
-      if (!res.ok ||
-          res.data is! Map<String, dynamic> ||
-          !_isLoggedIn ||
-          _userId != requestedFor) {
-        return;
-      }
-      final items =
-          ((res.data as Map<String, dynamic>)['items'] as List<dynamic>? ??
-                  const [])
-              .whereType<Map<String, dynamic>>();
-      final merged = <ChatThread>[];
-      for (final j in items) {
-        final id = (j['id'] as String?) ?? '';
-        final peer = j['peer'] as Map<String, dynamic>? ?? const {};
-        final peerId = (peer['id'] as String?) ?? '';
-        final listingJson = j['listing'] as Map<String, dynamic>? ?? const {};
-        final listingId = (listingJson['id'] as String?) ?? '';
-        final iAmBuyer = peerId == j['sellerId'];
-        // Reuse the thread already open on this phone for the same chat.
-        final existing = _chats
-            .where(
-              (t) =>
-                  t.conversationId == id ||
-                  (t.conversationId.isEmpty &&
-                      iAmBuyer &&
-                      t.listing.id == listingId),
-            )
-            .firstOrNull;
-        final latest = j['latestMessage'] as Map<String, dynamic>?;
-        if (id.isEmpty || (latest == null && existing == null)) continue;
-        final peerName = ((peer['name'] as String?) ?? '').trim();
-        final image = listingJson['primaryImage'] as String?;
-        merged.add(
-          ChatThread(
-            id: existing?.id ?? id,
-            conversationId: id,
-            peerId: peerId,
-            peerName: peerName.isEmpty ? 'User' : peerName,
-            lastMessage:
-                (latest?['body'] as String?) ?? existing?.lastMessage ?? '',
-            time: _chatTime(latest?['createdAt'] as String?),
-            unreadCount: (j['unreadCount'] as num?)?.toInt() ?? 0,
-            messages: existing?.messages ?? const [],
-            listing: byId(listingId) ??
-                existing?.listing ??
-                ListingItem(
-                  id: listingId,
-                  title: (listingJson['title'] as String?) ?? '',
-                  pricePkr: (listingJson['price'] as num?)?.toInt() ?? 0,
-                  category: 'Other',
-                  province: '',
-                  district: '',
-                  area: '',
-                  timeAgo: '',
-                  postedLabel: '',
-                  description: '',
-                  sellerName: iAmBuyer ? peerName : _userName,
-                  sellerPhone: '',
-                  sellerSince: '',
-                  images: [if (image != null) image],
-                  ownerId: iAmBuyer ? peerId : _userId,
-                  hidePhone: true,
-                ),
-          ),
-        );
-      }
-      final mergedIds = merged.map((t) => t.id).toSet();
-      _chats = [
-        ...merged,
-        ..._chats.where((t) => !mergedIds.contains(t.id)),
-      ];
-      notifyListeners();
-    } finally {
-      _isRefreshingChats = false;
+    final items =
+        ((res.data as Map<String, dynamic>)['items'] as List<dynamic>? ??
+                const [])
+            .whereType<Map<String, dynamic>>();
+    final merged = <ChatThread>[];
+    for (final j in items) {
+      final id = (j['id'] as String?) ?? '';
+      final peer = j['peer'] as Map<String, dynamic>? ?? const {};
+      final peerId = (peer['id'] as String?) ?? '';
+      final listingJson = j['listing'] as Map<String, dynamic>? ?? const {};
+      final listingId = (listingJson['id'] as String?) ?? '';
+      final iAmBuyer = peerId == j['sellerId'];
+      // Reuse the thread already open on this phone for the same chat.
+      final existing = _chats
+          .where(
+            (t) =>
+                t.conversationId == id ||
+                (t.conversationId.isEmpty &&
+                    iAmBuyer &&
+                    t.listing.id == listingId),
+          )
+          .firstOrNull;
+      final latest = j['latestMessage'] as Map<String, dynamic>?;
+      if (id.isEmpty || (latest == null && existing == null)) continue;
+      final peerName = ((peer['name'] as String?) ?? '').trim();
+      final image = listingJson['primaryImage'] as String?;
+      merged.add(
+        ChatThread(
+          id: existing?.id ?? id,
+          conversationId: id,
+          peerId: peerId,
+          peerName: peerName.isEmpty ? 'User' : peerName,
+          lastMessage:
+              (latest?['body'] as String?) ?? existing?.lastMessage ?? '',
+          time: _chatTime(latest?['createdAt'] as String?),
+          unreadCount: (j['unreadCount'] as num?)?.toInt() ?? 0,
+          messages: existing?.messages ?? const [],
+          listing: byId(listingId) ??
+              existing?.listing ??
+              ListingItem(
+                id: listingId,
+                title: (listingJson['title'] as String?) ?? '',
+                pricePkr: (listingJson['price'] as num?)?.toInt() ?? 0,
+                category: 'Other',
+                province: '',
+                district: '',
+                area: '',
+                timeAgo: '',
+                postedLabel: '',
+                description: '',
+                sellerName: iAmBuyer ? peerName : _userName,
+                sellerPhone: '',
+                sellerSince: '',
+                images: [if (image != null) image],
+                ownerId: iAmBuyer ? peerId : _userId,
+                hidePhone: true,
+              ),
+        ),
+      );
     }
+    final mergedIds = merged.map((t) => t.id).toSet();
+    _chats = [
+      ...merged,
+      ..._chats.where((t) => !mergedIds.contains(t.id)),
+    ];
+    notifyListeners();
   }
 
   /// Loads the newest messages of an open chat and marks them as read.

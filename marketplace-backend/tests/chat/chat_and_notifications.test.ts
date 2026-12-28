@@ -564,13 +564,16 @@ const mockFirebaseAuth: FirebaseAuthProvider = {
 };
 
 function createMockMessaging() {
-  const deliveries: Array<{ tokens: string[]; title: string; body: string }> =
-    [];
+  const deliveries: Array<
+    { tokens: string[] } & Parameters<
+      FirebaseMessagingProvider['sendMulticast']
+    >[1]
+  > = [];
 
   const provider: FirebaseMessagingProvider = {
     isConfigured: () => true,
     sendMulticast: async (tokens, payload) => {
-      deliveries.push({ tokens, title: payload.title, body: payload.body });
+      deliveries.push({ tokens, ...payload });
       const invalidTokens = tokens.filter((t) => t.startsWith('invalid_'));
       return {
         successCount: tokens.length - invalidTokens.length,
@@ -775,6 +778,13 @@ test('Phase 6: Conversations, Real-time Socket.IO, Block/Report & FCM Push Notif
 
     // FCM delivered to both tokens, and invalid token was auto-cleaned!
     assert.equal(mockFcm.deliveries.length, 1);
+    // The app needs these to pop the alert up and open the right chat.
+    assert.equal(mockFcm.deliveries[0].channelId, 'messages');
+    assert.equal(mockFcm.deliveries[0].data?.type, 'MESSAGE');
+    assert.equal(
+      mockFcm.deliveries[0].data?.conversationId,
+      conversationId,
+    );
     assert.equal(mockDb.deviceTokens.length, 1);
     assert.equal(mockDb.deviceTokens[0].token, 'valid_fcm_seller_device_1');
 

@@ -16,6 +16,10 @@ export interface FcmMulticastPayload {
   title: string;
   body: string;
   data?: Record<string, string>;
+  /** Android notification channel; the app must have created it. */
+  channelId?: string;
+  /** Notifications with the same key are grouped or replaced on the phone. */
+  threadKey?: string;
 }
 
 export interface FcmMulticastResult {
@@ -217,6 +221,22 @@ export async function sendFcmMulticast(
       body: payload.body,
     },
     ...(payload.data ? { data: payload.data } : {}),
+    android: {
+      // Normal priority can be held back for a long time on an idle phone.
+      priority: 'high',
+      notification: {
+        ...(payload.channelId ? { channelId: payload.channelId } : {}),
+        ...(payload.threadKey ? { tag: payload.threadKey } : {}),
+      },
+    },
+    apns: {
+      payload: {
+        aps: {
+          sound: 'default',
+          ...(payload.threadKey ? { threadId: payload.threadKey } : {}),
+        },
+      },
+    },
   });
 
   const invalidTokens: string[] = [];

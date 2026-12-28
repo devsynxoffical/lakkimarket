@@ -1,6 +1,9 @@
 package com.lakkimarket.app
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.os.Build
+import android.os.Bundle
 import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import com.google.firebase.auth.FirebaseAuth
@@ -10,6 +13,21 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // The server sends chat notifications to this channel ID. High
+        // importance makes them pop up on screen with sound.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getSystemService(NotificationManager::class.java)?.createNotificationChannel(
+                NotificationChannel(
+                    "messages",
+                    "Messages",
+                    NotificationManager.IMPORTANCE_HIGH,
+                ),
+            )
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(

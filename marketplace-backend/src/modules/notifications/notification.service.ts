@@ -224,6 +224,8 @@ export class NotificationService {
         conversationId: params.conversationId,
         listingId: params.listingId,
       },
+      channelId: 'messages',
+      threadKey: params.conversationId,
     });
 
     if (result.invalidTokens.length > 0) {
