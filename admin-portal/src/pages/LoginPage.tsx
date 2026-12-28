@@ -1,11 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, Eye, EyeOff, Languages, Lock, Mail, Moon, Sun } from 'lucide-react';
-import {
-  TRIAL_ADMIN_EMAIL,
-  TRIAL_ADMIN_PASSWORD,
-  useAuth,
-} from '../context/AuthContext';
+import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
 import { useToast } from '../context/ToastContext';
 
@@ -222,20 +218,6 @@ export function LoginPage() {
               </button>
             </>
           )}
-
-          <div className="mt-6 pt-5 border-t border-[#E5E6E1] flex items-center justify-between text-xs text-[#6B7280]">
-            <span>Client review access</span>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail(TRIAL_ADMIN_EMAIL);
-                setPassword(TRIAL_ADMIN_PASSWORD);
-              }}
-              className="font-semibold text-[#176B45] hover:underline cursor-pointer"
-            >
-              Use trial credentials
-            </button>
-          </div>
         </motion.div>
       </div>
     </div>

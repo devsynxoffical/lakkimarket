@@ -387,31 +387,63 @@ async function main() {
     },
   });
 
-  // 5. Controlled SUPER_ADMIN bootstrap (only when explicitly configured via env)
-  const superAdminUid = process.env.SEED_SUPER_ADMIN_UID?.trim();
-  const superAdminEmail = process.env.SEED_SUPER_ADMIN_EMAIL?.trim();
-  if (superAdminUid && superAdminEmail) {
-    const adminUser = await prisma.user.upsert({
-      where: { firebaseUid: superAdminUid },
-      update: { email: superAdminEmail, isVerified: true },
-      create: {
-        firebaseUid: superAdminUid,
-        name: 'Lakki Market Super Admin',
-        email: superAdminEmail,
-        isVerified: true,
-      },
-    });
+  // 5. Controlled SUPER_ADMIN bootstrap (supports single or comma-separated UID/email pairs)
+  const rawUids = (process.env.SEED_SUPER_ADMIN_UID ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const rawEmails = (process.env.SEED_SUPER_ADMIN_EMAIL ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (rawUids.length > 0 && rawUids.length === rawEmails.length) {
     const superRole = await prisma.role.findUnique({
       where: { name: RoleName.SUPER_ADMIN },
     });
-    if (superRole) {
-      await prisma.userRole.upsert({
-        where: {
-          userId_roleId: { userId: adminUser.id, roleId: superRole.id },
-        },
-        update: {},
-        create: { userId: adminUser.id, roleId: superRole.id },
+
+    for (let i = 0; i < rawUids.length; i += 1) {
+      const uid = rawUids[i];
+      const email = rawEmails[i];
+
+      const existingByUid = await prisma.user.findUnique({
+        where: { firebaseUid: uid },
       });
+      const existingByEmail = await prisma.user.findUnique({
+        where: { email },
+      });
+
+      let adminUser;
+      if (existingByUid) {
+        adminUser = await prisma.user.update({
+          where: { id: existingByUid.id },
+          data: { email, isVerified: true },
+        });
+      } else if (existingByEmail) {
+        adminUser = await prisma.user.update({
+          where: { id: existingByEmail.id },
+          data: { firebaseUid: uid, isVerified: true },
+        });
+      } else {
+        adminUser = await prisma.user.create({
+          data: {
+            firebaseUid: uid,
+            name: 'Lakki Market Super Admin',
+            email,
+            isVerified: true,
+          },
+        });
+      }
+
+      if (superRole) {
+        await prisma.userRole.upsert({
+          where: {
+            userId_roleId: { userId: adminUser.id, roleId: superRole.id },
+          },
+          update: {},
+          create: { userId: adminUser.id, roleId: superRole.id },
+        });
+      }
     }
   }
 

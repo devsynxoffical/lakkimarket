@@ -9,11 +9,8 @@ import {
   signOut,
   type User,
 } from '../lib/firebase';
-import { adminApi, setApiDemoMode } from '../lib/api';
+import { adminApi } from '../lib/api';
 import type { RoleName } from '../types/admin';
-
-export const TRIAL_ADMIN_EMAIL = 'admin@lakkimarket.pk';
-export const TRIAL_ADMIN_PASSWORD = 'LakkiAdmin@2026';
 
 interface AdminIdentity {
   id: string;
@@ -33,25 +30,31 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-const TRIAL_STORAGE_KEY = 'laki_admin_trial_session';
 
-const TRIAL_IDENTITY: AdminIdentity = {
-  id: '11111111-1111-4111-8111-111111111111',
-  name: 'Guldar Shah',
-  email: TRIAL_ADMIN_EMAIL,
-  roles: ['USER', 'ADMIN', 'SUPER_ADMIN'],
-};
+function formatFirebaseAuthError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (
+    msg.includes('auth/invalid-credential') ||
+    msg.includes('auth/wrong-password') ||
+    msg.includes('auth/user-not-found')
+  ) {
+    return 'Incorrect email or password in Firebase Auth. If this Gmail account was created via Google Sign-In, click "Continue with Google" instead.';
+  }
+  if (msg.includes('auth/too-many-requests')) {
+    return 'Too many failed attempts. Please wait a minute or try "Continue with Google".';
+  }
+  return msg || 'Sign-in failed';
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [admin, setAdmin] = useState<AdminIdentity | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (localStorage.getItem(TRIAL_STORAGE_KEY) === 'true') {
-      setApiDemoMode(true);
-      setAdmin(TRIAL_IDENTITY);
-      setLoading(false);
-      return;
+    try {
+      localStorage.removeItem('laki_admin_trial_session');
+    } catch {
+      // ignore
     }
 
     if (!isFirebaseConfigured || !auth) {
@@ -66,7 +69,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       try {
-        setApiDemoMode(false);
         const health = await adminApi.checkAdminHealth();
         setAdmin({
           id: health.adminId,
@@ -89,24 +91,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loginWithEmail = async (email: string, password: string) => {
-    const normalizedEmail = email.trim().toLowerCase();
-    if (
-      normalizedEmail === TRIAL_ADMIN_EMAIL &&
-      password === TRIAL_ADMIN_PASSWORD
-    ) {
-      localStorage.setItem(TRIAL_STORAGE_KEY, 'true');
-      setApiDemoMode(true);
-      setAdmin(TRIAL_IDENTITY);
-      return;
-    }
-
     if (!auth) {
-      throw new Error('Invalid admin email or password');
+      throw new Error('Firebase authentication is not configured');
     }
 
-    localStorage.removeItem(TRIAL_STORAGE_KEY);
-    setApiDemoMode(false);
-    const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+    let cred;
+    try {
+      cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+    } catch (err) {
+      throw new Error(formatFirebaseAuthError(err));
+    }
+
     try {
       const health = await adminApi.checkAdminHealth();
       setAdmin({
@@ -127,11 +122,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const loginWithGoogle = async () => {
-    if (!auth) throw new Error('Google Sign-In is not configured yet');
-    localStorage.removeItem(TRIAL_STORAGE_KEY);
-    setApiDemoMode(false);
+    if (!auth) throw new Error('Google Sign-In is not configured');
     const provider = new GoogleAuthProvider();
-    const cred = await signInWithPopup(auth, provider);
+    let cred;
+    try {
+      cred = await signInWithPopup(auth, provider);
+    } catch (err) {
+      throw new Error(formatFirebaseAuthError(err));
+    }
+
     try {
       const health = await adminApi.checkAdminHealth();
       setAdmin({
@@ -155,8 +154,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
-    localStorage.removeItem(TRIAL_STORAGE_KEY);
-    setApiDemoMode(false);
     if (auth?.currentUser) {
       await signOut(auth).catch(() => {});
     }
