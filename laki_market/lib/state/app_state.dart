@@ -151,6 +151,7 @@ class AppState extends ChangeNotifier {
   late List<AppNotification> _notifications = _initialNotifications();
   late List<ShopModel> _shops = _initialShops();
   late List<ShopReview> _shopReviews = _initialShopReviews();
+  final Map<String, ({double average, int count})> _shopRatings = {};
   List<PromotionalBanner> _banners = List<PromotionalBanner>.from(
     PromotionalBannersData.defaultBanners,
   );
@@ -371,9 +372,12 @@ class AppState extends ChangeNotifier {
     }
 
     _payments = await _backend.loadPayments();
-    final savedReviews = (await _backend.loadShopReviews())
-        .where((r) => !r.id.startsWith('rev_demo_'))
-        .toList();
+    // With a server, reviews are loaded when a shop is opened.
+    final savedReviews = BackendConfig.isApiEnabled
+        ? const <ShopReview>[]
+        : (await _backend.loadShopReviews())
+            .where((r) => !r.id.startsWith('rev_demo_'))
+            .toList();
     if (savedReviews.isNotEmpty) {
       final existingRevIds = savedReviews.map((r) => r.id).toSet();
       _shopReviews = [
@@ -663,7 +667,52 @@ class AppState extends ChangeNotifier {
     if (!BackendConfig.isApiEnabled || !_isOnServer(shopId)) return;
     if (_mergeShopProfile(await _api.get('/api/v1/shops/$shopId'))) {
       notifyListeners();
+      await _loadShopReviews(shopId);
     }
+  }
+
+  /// A person has one shop, so the server keeps its reviews under the owner.
+  String? _reviewedUserId(ShopModel? shop) =>
+      shop != null && shop.ownerId == _userId ? _backendUserId : shop?.ownerId;
+
+  Future<void> _loadShopReviews(String shopId) async {
+    final ownerId = _reviewedUserId(shopById(shopId));
+    if (ownerId == null) return;
+    final res = await _api.get('/api/v1/reviews/users/$ownerId?limit=50');
+    if (!res.ok || res.data is! Map<String, dynamic>) return;
+    final data = res.data as Map<String, dynamic>;
+    final summary = data['summary'] as Map<String, dynamic>? ?? const {};
+    _shopRatings[shopId] = (
+      average: (summary['averageRating'] as num?)?.toDouble() ?? 0,
+      count: (summary['totalReviews'] as num?)?.toInt() ?? 0,
+    );
+    _shopReviews = [
+      for (final e in (data['items'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>())
+        _reviewFromBackendJson(e, shopId),
+      ..._shopReviews.where((r) => r.shopId != shopId),
+    ];
+    notifyListeners();
+  }
+
+  ShopReview _reviewFromBackendJson(Map<String, dynamic> j, String shopId) {
+    final reviewerId = (j['reviewerId'] as String?) ?? '';
+    return ShopReview(
+      id: (j['id'] as String?) ?? '',
+      shopId: shopId,
+      reviewerId: reviewerId == _backendUserId ? _userId : reviewerId,
+      reviewerName:
+          ((j['reviewer'] as Map<String, dynamic>?)?['name'] as String?) ??
+              'User',
+      rating: ((j['rating'] as num?)?.toInt() ?? 5).clamp(1, 5),
+      comment: (j['comment'] as String?) ?? '',
+      listingId: j['listingId'] as String?,
+      productTitle:
+          (j['listing'] as Map<String, dynamic>?)?['title'] as String?,
+      ownerReply: j['ownerReply'] as String?,
+      ownerRepliedAtMs: _millisFrom(j['ownerRepliedAt']),
+      createdAtMs: _millisFrom(j['createdAt']) ?? 0,
+    );
   }
 
   bool _mergeShopProfile(ApiResponse res) {
@@ -4189,21 +4238,26 @@ class AppState extends ChangeNotifier {
   }
 
   int shopReviewCount(String shopId) =>
+      _shopRatings[shopId]?.count ??
       _shopReviews.where((r) => r.shopId == shopId).length;
 
   double shopAverageRating(String shopId) {
+    final rating = _shopRatings[shopId];
+    if (rating != null) return rating.average;
     final reviews = _shopReviews.where((r) => r.shopId == shopId).toList();
     if (reviews.isEmpty) return 0;
     final total = reviews.fold<int>(0, (sum, r) => sum + r.rating);
     return total / reviews.length;
   }
 
-  BackendActionResult addShopReview({
+  /// Sends a review. Reviewing the same product, or the shop in general, again
+  /// replaces the user's earlier review.
+  Future<BackendActionResult> addShopReview({
     required String shopId,
     required int rating,
     required String comment,
-    String? productTitle,
-  }) {
+    ListingItem? product,
+  }) async {
     if (!_isLoggedIn) {
       return const BackendActionResult(
         success: false,
@@ -4229,6 +4283,37 @@ class AppState extends ChangeNotifier {
         errorKey: 'invalid_review',
       );
     }
+    if (BackendConfig.isApiEnabled) {
+      final earlier = _shopReviews
+          .where(
+            (r) =>
+                r.shopId == shopId &&
+                r.reviewerId == _userId &&
+                r.listingId == product?.id,
+          )
+          .firstOrNull;
+      final body = {'rating': rating, 'comment': comment.trim()};
+      final res = earlier != null
+          ? await _api.patch('/api/v1/reviews/${earlier.id}', body: body)
+          : await _api.post(
+              '/api/v1/reviews',
+              body: {
+                ...body,
+                'revieweeId': _reviewedUserId(shop),
+                if (product != null) 'listingId': product.id,
+              },
+            );
+      if (!res.ok) {
+        return BackendActionResult(
+          success: false,
+          errorKey: res.statusCode == 0
+              ? 'Your review could not be sent. Please check your internet and try again.'
+              : res.message ?? 'Your review could not be sent.',
+        );
+      }
+      await _loadShopReviews(shopId);
+      return const BackendActionResult(success: true);
+    }
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final review = ShopReview(
       id: 'rev_${nowMs}_${_shopReviews.length}',
@@ -4237,9 +4322,8 @@ class AppState extends ChangeNotifier {
       reviewerName: _userName,
       rating: rating,
       comment: comment.trim(),
-      productTitle: productTitle?.trim().isEmpty == true
-          ? null
-          : productTitle?.trim(),
+      listingId: product?.id,
+      productTitle: product?.title,
       createdAtMs: nowMs,
     );
     _shopReviews = [review, ..._shopReviews];
@@ -5000,14 +5084,30 @@ class AppState extends ChangeNotifier {
         errorKey: 'Review not found.',
       );
     }
-    _shopReviews[idx] = _shopReviews[idx].copyWith(
-      ownerReply: trimmed,
-      ownerRepliedAtMs: DateTime.now().millisecondsSinceEpoch,
-    );
-    notifyListeners();
     if (BackendConfig.isApiEnabled) {
-      await _api.post('/api/v1/reviews/$reviewId/reply', body: {'reply': trimmed});
+      final res = await _api.post(
+        '/api/v1/reviews/$reviewId/reply',
+        body: {'reply': trimmed},
+      );
+      if (!res.ok) {
+        return BackendActionResult(
+          success: false,
+          errorKey: res.statusCode == 0
+              ? 'Your reply could not be sent. Please check your internet and try again.'
+              : res.message ?? 'Your reply could not be sent.',
+        );
+      }
     }
+    _shopReviews = [
+      for (final r in _shopReviews)
+        r.id == reviewId
+            ? r.copyWith(
+                ownerReply: trimmed,
+                ownerRepliedAtMs: DateTime.now().millisecondsSinceEpoch,
+              )
+            : r,
+    ];
+    notifyListeners();
     return const BackendActionResult(success: true);
   }
 

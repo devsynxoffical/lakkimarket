@@ -39,6 +39,7 @@ class ShopReview {
     required this.reviewerName,
     required this.rating,
     required this.comment,
+    this.listingId,
     this.productTitle,
     this.ownerReply,
     this.ownerRepliedAtMs,
@@ -51,6 +52,7 @@ class ShopReview {
   final String reviewerName;
   final int rating;
   final String comment;
+  final String? listingId;
   final String? productTitle;
   final String? ownerReply;
   final int? ownerRepliedAtMs;
@@ -67,6 +69,7 @@ class ShopReview {
         reviewerName: reviewerName,
         rating: rating,
         comment: comment,
+        listingId: listingId,
         productTitle: productTitle,
         ownerReply: ownerReply ?? this.ownerReply,
         ownerRepliedAtMs: ownerRepliedAtMs ?? this.ownerRepliedAtMs,
@@ -80,6 +83,7 @@ class ShopReview {
         'reviewerName': reviewerName,
         'rating': rating,
         'comment': comment,
+        if (listingId != null) 'listingId': listingId,
         if (productTitle != null) 'productTitle': productTitle,
         if (ownerReply != null) 'ownerReply': ownerReply,
         if (ownerRepliedAtMs != null) 'ownerRepliedAtMs': ownerRepliedAtMs,
@@ -93,6 +97,7 @@ class ShopReview {
         reviewerName: json['reviewerName'] as String? ?? 'User',
         rating: ((json['rating'] as num?)?.toInt() ?? 5).clamp(1, 5),
         comment: json['comment'] as String? ?? '',
+        listingId: json['listingId'] as String?,
         productTitle: json['productTitle'] as String?,
         ownerReply: json['ownerReply'] as String?,
         ownerRepliedAtMs: (json['ownerRepliedAtMs'] as num?)?.toInt(),

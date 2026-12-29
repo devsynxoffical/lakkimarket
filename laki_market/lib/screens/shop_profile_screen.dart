@@ -49,8 +49,9 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
     }
 
     int selectedRating = 5;
-    String? selectedProduct =
-        products.isNotEmpty ? products.first.title : null;
+    ListingItem? selectedProduct;
+    String? error;
+    var sending = false;
     final commentCtrl = TextEditingController();
 
     await showModalBottomSheet<void>(
@@ -97,19 +98,19 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
                   ),
                   if (products.isNotEmpty) ...[
                     const SizedBox(height: 6),
-                    DropdownButtonFormField<String?>(
+                    DropdownButtonFormField<ListingItem?>(
                       initialValue: selectedProduct,
                       decoration: const InputDecoration(
                         labelText: 'Product (optional)',
                       ),
                       items: [
-                        const DropdownMenuItem<String?>(
+                        const DropdownMenuItem<ListingItem?>(
                           value: null,
                           child: Text('General Shop Experience'),
                         ),
                         ...products.map(
-                          (p) => DropdownMenuItem<String?>(
-                            value: p.title,
+                          (p) => DropdownMenuItem<ListingItem?>(
+                            value: p,
                             child: Text(
                               p.title,
                               maxLines: 1,
@@ -126,36 +127,46 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
                   TextField(
                     controller: commentCtrl,
                     maxLines: 3,
-                    decoration: const InputDecoration(
+                    maxLength: 1000,
+                    decoration: InputDecoration(
+                      errorText: error,
+                      errorMaxLines: 3,
                       labelText: 'Your Review *',
                       hintText: 'Share your experience with this shop or product...',
                     ),
                   ),
                   const SizedBox(height: 14),
                   ElevatedButton(
-                    onPressed: () {
-                      final res = state.addShopReview(
-                        shopId: shop.id,
-                        rating: selectedRating,
-                        comment: commentCtrl.text,
-                        productTitle: selectedProduct,
-                      );
-                      if (!res.success) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Please enter at least 3 characters for your review.',
-                            ),
-                          ),
-                        );
-                        return;
-                      }
-                      Navigator.of(sheetCtx).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Review submitted!')),
-                      );
-                    },
-                    child: const Text('Submit Review'),
+                    onPressed: sending
+                        ? null
+                        : () async {
+                            setSheetState(() {
+                              sending = true;
+                              error = null;
+                            });
+                            final res = await state.addShopReview(
+                              shopId: shop.id,
+                              rating: selectedRating,
+                              comment: commentCtrl.text,
+                              product: selectedProduct,
+                            );
+                            if (!sheetCtx.mounted) return;
+                            if (!res.success) {
+                              setSheetState(() {
+                                sending = false;
+                                error = res.messageOr(
+                                  'Please enter at least 3 characters for your review.',
+                                );
+                              });
+                              return;
+                            }
+                            Navigator.of(sheetCtx).pop();
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Review submitted!')),
+                            );
+                          },
+                    child: Text(sending ? 'Sending...' : 'Submit Review'),
                   ),
                 ],
               ),
@@ -164,7 +175,11 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
         );
       },
     );
-    commentCtrl.dispose();
+    // The sheet is still closing and shows the text field until it is gone.
+    Future<void>.delayed(
+      const Duration(milliseconds: 300),
+      commentCtrl.dispose,
+    );
   }
 
   Future<void> _showReportShopSheet(BuildContext context, ShopModel shop) async {
@@ -619,6 +634,7 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
             shop: shop,
             reviews: state.shopReviews(shop.id),
             averageRating: state.shopAverageRating(shop.id),
+            reviewCount: state.shopReviewCount(shop.id),
             isShopOwner: state.isLoggedIn && shop.ownerId == state.userId,
             onWriteReview: () => _showWriteReviewSheet(context, shop, products),
             onReplyReview: (rev) => _showReplyDialog(context, shop, rev),
@@ -634,6 +650,7 @@ class _ShopReviewsSection extends StatelessWidget {
     required this.shop,
     required this.reviews,
     required this.averageRating,
+    required this.reviewCount,
     required this.isShopOwner,
     required this.onWriteReview,
     required this.onReplyReview,
@@ -642,6 +659,7 @@ class _ShopReviewsSection extends StatelessWidget {
   final ShopModel shop;
   final List<ShopReview> reviews;
   final double averageRating;
+  final int reviewCount;
   final bool isShopOwner;
   final VoidCallback onWriteReview;
   final ValueChanged<ShopReview> onReplyReview;
@@ -675,7 +693,7 @@ class _ShopReviewsSection extends StatelessWidget {
                     Text(
                       reviews.isEmpty
                           ? 'Be the first to rate this shop'
-                          : '${averageRating.toStringAsFixed(1)} ★ average from ${reviews.length} review(s)',
+                          : '${averageRating.toStringAsFixed(1)} ★ average from $reviewCount review(s)',
                       style: TextStyle(fontSize: 12.5, color: onSurfaceVariant),
                     ),
                   ],
