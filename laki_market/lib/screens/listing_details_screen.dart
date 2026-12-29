@@ -464,6 +464,40 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                               fit: BoxFit.cover,
                             ),
                           ),
+                          if (item.status == PostStatus.sold)
+                            Positioned.fill(
+                              child: Container(
+                                color: Colors.black.withValues(alpha: 0.45),
+                                alignment: Alignment.center,
+                                child: Transform.rotate(
+                                  angle: -0.22,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 22,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.accentRed
+                                          .withValues(alpha: 0.92),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: AppColors.white,
+                                        width: 2,
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'SOLD',
+                                      style: TextStyle(
+                                        color: AppColors.white,
+                                        fontSize: 24,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 3,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                         if (item.isFeatured)
                           Positioned(
                             top: 12,

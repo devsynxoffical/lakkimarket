@@ -888,11 +888,61 @@ class SavedPostsScreen extends StatelessWidget {
                                   children: [
                                     ClipRRect(
                                       borderRadius: BorderRadius.circular(10),
-                                      child: LakkiListingImage(
-                                        path: item.primaryImage,
+                                      child: SizedBox(
                                         width: 88,
                                         height: 88,
-                                        fit: BoxFit.cover,
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            LakkiListingImage(
+                                              path: item.primaryImage,
+                                              width: 88,
+                                              height: 88,
+                                              fit: BoxFit.cover,
+                                            ),
+                                            if (item.status == PostStatus.sold)
+                                              Container(
+                                                color: Colors.black.withValues(
+                                                  alpha: 0.48,
+                                                ),
+                                                alignment: Alignment.center,
+                                                child: Transform.rotate(
+                                                  angle: -0.22,
+                                                  child: Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 3,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: AppColors.accentRed
+                                                          .withValues(
+                                                        alpha: 0.92,
+                                                      ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        6,
+                                                      ),
+                                                      border: Border.all(
+                                                        color: AppColors.white,
+                                                        width: 1.2,
+                                                      ),
+                                                    ),
+                                                    child: const Text(
+                                                      'SOLD',
+                                                      style: TextStyle(
+                                                        color: AppColors.white,
+                                                        fontSize: 11,
+                                                        fontWeight:
+                                                            FontWeight.w900,
+                                                        letterSpacing: 1.2,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(width: 12),
@@ -905,12 +955,57 @@ class SavedPostsScreen extends StatelessWidget {
                                             mainAxisAlignment:
                                                 MainAxisAlignment.spaceBetween,
                                             children: [
-                                              Text(
-                                                item.formattedPrice,
-                                                style: const TextStyle(
-                                                  fontSize: 16,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: AppColors.primaryGreen,
+                                              Expanded(
+                                                child: Row(
+                                                  children: [
+                                                    Flexible(
+                                                      child: Text(
+                                                        item.formattedPrice,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: const TextStyle(
+                                                          fontSize: 16,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color: AppColors
+                                                              .primaryGreen,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    if (item.status ==
+                                                        PostStatus.sold) ...[
+                                                      const SizedBox(width: 6),
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 7,
+                                                          vertical: 2,
+                                                        ),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: AppColors
+                                                              .accentRed,
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(
+                                                            999,
+                                                          ),
+                                                        ),
+                                                        child: const Text(
+                                                          'SOLD',
+                                                          style: TextStyle(
+                                                            color:
+                                                                AppColors.white,
+                                                            fontSize: 10,
+                                                            fontWeight:
+                                                                FontWeight.w800,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ],
                                                 ),
                                               ),
                                               IconButton(

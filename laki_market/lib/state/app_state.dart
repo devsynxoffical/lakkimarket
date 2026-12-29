@@ -481,6 +481,8 @@ class AppState extends ChangeNotifier {
       if (_isLoggedIn) await _loadMyShop();
 
       if (_isLoggedIn) {
+        final favRes = await _api.get('/api/v1/favorites');
+        _mergeFavoriteListings(favRes);
         final notifRes = await _api.get('/api/v1/notifications');
         if (notifRes.ok && notifRes.data is Map<String, dynamic>) {
           final items =
@@ -536,11 +538,15 @@ class AppState extends ChangeNotifier {
         _api.get('/api/v1/listings?limit=50'),
         _api.get('/api/v1/shops'),
         if (_isLoggedIn) _api.get('/api/v1/listings/my?limit=50'),
+        if (_isLoggedIn) _api.get('/api/v1/favorites'),
       ]);
       var changed = _mergeRemoteListings(results[0]);
       changed = _mergePublicShops(results[1]) || changed;
       if (_isLoggedIn && results.length > 2) {
         changed = _mergeMyListings(results[2]) || changed;
+      }
+      if (_isLoggedIn && results.length > 3) {
+        changed = _mergeFavoriteListings(results[3]) || changed;
       }
       if (_isLoggedIn) changed = await _loadMyShop() || changed;
       if (changed) notifyListeners();
@@ -574,6 +580,7 @@ class AppState extends ChangeNotifier {
             (!isWholeFeed ||
                 e.isShopOnly ||
                 e.id.startsWith('post_') ||
+                _savedIds.contains(e.id) ||
                 (_isLoggedIn &&
                     e.effectiveOwnerId == _userId &&
                     e.status != PostStatus.active)),
@@ -956,6 +963,33 @@ class AppState extends ChangeNotifier {
     _listings = [
       for (final existing in _listings) myById[existing.id] ?? existing,
       ...myRemote.where((e) => !existingIds.contains(e.id)),
+    ];
+    return true;
+  }
+
+  bool _mergeFavoriteListings(ApiResponse res) {
+    if (!res.ok || res.data == null) return false;
+    final rawList = res.data is List
+        ? res.data as List<dynamic>
+        : (res.data is Map<String, dynamic>
+            ? ((res.data as Map<String, dynamic>)['items'] as List<dynamic>? ??
+                const [])
+            : const []);
+    final favItems = rawList
+        .whereType<Map<String, dynamic>>()
+        .map(_listingFromBackendJson)
+        .where((e) => e.id.isNotEmpty)
+        .toList();
+    if (favItems.isEmpty) return false;
+    for (final item in favItems) {
+      _savedIds.add(item.id);
+    }
+    unawaited(_backend.saveUserSavedIds(_userId, _savedIds.toList()));
+    final favById = {for (final item in favItems) item.id: item};
+    final existingIds = _listings.map((e) => e.id).toSet();
+    _listings = [
+      for (final existing in _listings) favById[existing.id] ?? existing,
+      ...favItems.where((e) => !existingIds.contains(e.id)),
     ];
     return true;
   }
@@ -1565,6 +1599,9 @@ class AppState extends ChangeNotifier {
       _savedIds.add(id);
     }
     unawaited(_backend.saveUserSavedIds(_userId, _savedIds.toList()));
+    if (BackendConfig.isApiEnabled && _isLoggedIn && !id.startsWith('post_')) {
+      unawaited(_api.post('/api/v1/favorites/$id/toggle'));
+    }
     notifyListeners();
   }
 
