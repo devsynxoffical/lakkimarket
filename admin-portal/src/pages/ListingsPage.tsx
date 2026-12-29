@@ -328,9 +328,9 @@ export function ListingsPage() {
                                 </span>
                               )}
                             </div>
-                            {item.status === 'PENDING' && item.autoReviewNote && (
+                            {(item.status === 'PENDING' || item.status === 'REJECTED') && item.autoReviewNote && (
                               <p className="mt-1 text-xs font-semibold text-[#c81010]">
-                                Please check: {item.autoReviewNote}
+                                {item.status === 'REJECTED' ? 'Rejected automatically' : 'Please check'}: {item.autoReviewNote}
                               </p>
                             )}
                           </div>
@@ -693,9 +693,9 @@ export function ListingsPage() {
               </div>
             </div>
 
-            {detail.status === 'PENDING' && detail.autoReviewNote && (
+            {(detail.status === 'PENDING' || detail.status === 'REJECTED') && detail.autoReviewNote && (
               <div className="p-4 rounded-2xl bg-red-50/60 border border-red-200 text-xs font-semibold text-[#c81010]">
-                Please check: {detail.autoReviewNote}
+                {detail.status === 'REJECTED' ? 'Rejected automatically' : 'Please check'}: {detail.autoReviewNote}
               </div>
             )}
 

@@ -278,7 +278,7 @@ export function SettingsPage() {
                   onChange={(e) => updateField('listing_moderation', 'autoReview', e.target.checked)}
                   className="accent-[#176b45] w-4 h-4"
                 />
-                Publish ads that pass the automatic check, without admin approval
+                Check new ads automatically: publish good ones, reject ones against the rules
               </label>
               <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
                 <input

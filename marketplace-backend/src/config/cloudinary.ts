@@ -224,3 +224,31 @@ export const defaultCloudinaryProvider: CloudinaryProvider = {
   uploadVideo: uploadVideoToCloudinary,
   deleteVideo: deleteVideoFromCloudinary,
 };
+
+/** Small JPEG copies for the automatic check. Signed, so they always load. */
+const CHECK_COPY = {
+  sign_url: true,
+  secure: true,
+  format: 'jpg',
+  transformation: [{ width: 448, height: 448, crop: 'limit', quality: 85 }],
+};
+
+export function pictureCheckUrl(publicId: string): string {
+  ensureCloudinaryConfigured();
+  return cloudinary.url(publicId, { ...CHECK_COPY, resource_type: 'image' });
+}
+
+/** Three moments of a video. */
+export function videoCheckUrls(publicId: string): string[] {
+  ensureCloudinaryConfigured();
+  return ['10p', '50p', '90p'].map((moment) =>
+    cloudinary.url(publicId, {
+      ...CHECK_COPY,
+      resource_type: 'video',
+      transformation: [
+        { start_offset: moment },
+        ...CHECK_COPY.transformation,
+      ],
+    }),
+  );
+}

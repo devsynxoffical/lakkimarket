@@ -17,9 +17,9 @@ export async function reviewStatusAfterSellerEdit(
   listing: EditedListing,
   contentChanged: boolean,
 ): Promise<ListingStatus | undefined> {
-  if (listing.visibility === ListingVisibility.SHOP_ONLY) return undefined;
   // Editing a rejected ad resubmits it.
   if (listing.status === ListingStatus.REJECTED) return ListingStatus.PENDING;
+  if (listing.visibility === ListingVisibility.SHOP_ONLY) return undefined;
   if (listing.status !== ListingStatus.APPROVED || !contentChanged) {
     return undefined;
   }

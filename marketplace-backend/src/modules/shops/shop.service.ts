@@ -650,6 +650,10 @@ export class ShopService {
     const updated = await this.prisma.listing.update({
       where: { id: productId },
       data: {
+        // A corrected product is checked again before it is back in the shop.
+        ...(product.status === ListingStatus.REJECTED
+          ? { status: ListingStatus.PENDING }
+          : {}),
         ...(input.title !== undefined ? { title: input.title } : {}),
         ...(input.price !== undefined ? { price: new Prisma.Decimal(input.price) } : {}),
         categoryId,

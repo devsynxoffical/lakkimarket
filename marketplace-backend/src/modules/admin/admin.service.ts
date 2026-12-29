@@ -706,19 +706,20 @@ export class AdminService {
   }
 
   /**
-   * Publishes an ad that passed the automatic check. Returns false when the
-   * ad changed after [checkedVersion], the `updatedAt` that was checked.
+   * Decision of the automatic check. Returns false and changes nothing when
+   * the ad is no longer the version that was checked.
    */
-  async autoApproveListing(
-    listingId: string,
-    checkedVersion: Date,
+  async autoModerateListing(
+    checked: { id: string; status: ListingStatus; updatedAt: Date },
+    status: typeof ListingStatus.APPROVED | typeof ListingStatus.REJECTED,
+    reason: string,
   ): Promise<boolean> {
     try {
       await this.moderateListing(
-        listingId,
+        checked.id,
         null,
-        { status: ListingStatus.APPROVED, reason: 'Passed automatic check' },
-        checkedVersion,
+        { status, reason: reason.slice(0, 500) },
+        checked,
       );
       return true;
     } catch (err) {
@@ -737,7 +738,7 @@ export class AdminService {
     listingId: string,
     moderatorId: string | null,
     input: ModerateListingInput,
-    checkedVersion?: Date,
+    checked?: { status: ListingStatus; updatedAt: Date },
   ) {
     if (!uuidRegex.test(listingId)) {
       throw new AppError(400, 'Invalid listing ID');
@@ -773,11 +774,18 @@ export class AdminService {
       const updated = await tx.listing.update({
         where: {
           id: listingId,
-          ...(checkedVersion
-            ? { status: ListingStatus.PENDING, updatedAt: checkedVersion }
+          ...(checked
+            ? { status: checked.status, updatedAt: checked.updatedAt }
             : {}),
         },
-        data: { status: input.status, autoReviewNote: null },
+        data: {
+          status: input.status,
+          // Shows admins why an ad was rejected without them.
+          autoReviewNote:
+            !moderatorId && input.status === ListingStatus.REJECTED
+              ? (input.reason ?? null)
+              : null,
+        },
       });
 
       if (

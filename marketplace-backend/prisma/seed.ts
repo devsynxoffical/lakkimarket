@@ -428,7 +428,7 @@ async function main() {
     update: {},
     create: {
       key: 'listing_moderation',
-      value: { autoApprove: false, autoReview: false, autoReviewDelayMinutes: 5, freePostLimit: 5, postFeePkr: 50 },
+      value: { autoApprove: false, autoReview: true, autoReviewDelayMinutes: 5, freePostLimit: 5, postFeePkr: 50 },
       description: 'Controls listing approval mode and posting limits',
     },
   });
@@ -586,7 +586,7 @@ async function main() {
 
   await releaseIdRequestsWithoutPhotos();
   await removeSamplePhones();
-  await requireAdminApprovalOnce();
+  await turnOnAutoReviewOnce();
 
   console.log('Seed completed successfully.');
 }
@@ -669,11 +669,12 @@ async function removeSamplePhones() {
 }
 
 /**
- * The owner asked for every ad to wait for an admin. Turns automatic
- * publishing off one time; admins can still turn it on later in Settings.
+ * The owner asked for ads to be published and rejected automatically. Turns
+ * this on one time and checks the waiting ads again; admins can still turn it
+ * off later in Settings.
  */
-async function requireAdminApprovalOnce() {
-  const marker = 'admin_approval_required_applied';
+async function turnOnAutoReviewOnce() {
+  const marker = 'auto_review_with_rejection_applied';
   if (await prisma.appSetting.findUnique({ where: { key: marker } })) return;
   const setting = await prisma.appSetting.findUniqueOrThrow({
     where: { key: 'listing_moderation' },
@@ -684,16 +685,20 @@ async function requireAdminApprovalOnce() {
       data: {
         value: {
           ...(setting.value as Prisma.JsonObject),
-          autoReview: false,
+          autoReview: true,
           autoApprove: false,
         },
       },
+    }),
+    prisma.listing.updateMany({
+      where: { status: 'PENDING' },
+      data: { autoReviewedAt: null },
     }),
     prisma.appSetting.create({
       data: {
         key: marker,
         value: true,
-        description: 'Automatic publishing of ads was turned off once',
+        description: 'Automatic review of ads was turned on once',
       },
     }),
   ]);
