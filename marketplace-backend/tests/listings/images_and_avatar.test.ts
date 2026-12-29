@@ -596,14 +596,14 @@ test('Phase 5: Listing image upload, limits, validation, reorder, delete, avatar
     assert.equal(avatarDelBody.data.avatarUrl, null);
     assert.equal(mockCloud.deletedPublicIds.length, deletedBeforeReplace + 2);
 
-    // 12. Listing video upload (2-min max), duration > 120s rejection, and deletion
+    // 12. Listing video upload (5-min max), duration > 300s rejection, and deletion
     const tooLongVideoForm = new FormData();
     tooLongVideoForm.append(
       'video',
       new Blob([VALID_MP4], { type: 'video/mp4' }),
       'long.mp4',
     );
-    tooLongVideoForm.append('durationSeconds', '150');
+    tooLongVideoForm.append('durationSeconds', '301');
     const tooLongRes = await fetch(
       `${baseUrl}/api/v1/listings/${mockDb.listingId}/video`,
       {
@@ -620,7 +620,7 @@ test('Phase 5: Listing image upload, limits, validation, reorder, delete, avatar
       new Blob([VALID_MP4], { type: 'video/mp4' }),
       'demo.mp4',
     );
-    validVideoForm.append('durationSeconds', '90');
+    validVideoForm.append('durationSeconds', '300');
     const videoUploadRes = await fetch(
       `${baseUrl}/api/v1/listings/${mockDb.listingId}/video`,
       {

@@ -253,7 +253,7 @@ export function SettingsPage() {
               </label>
               <input
                 type="number"
-                value={Number(med.maxVideoDurationSeconds ?? 120)}
+                value={Number(med.maxVideoDurationSeconds ?? 300)}
                 onChange={(e) => updateField('media_config', 'maxVideoDurationSeconds', Number(e.target.value))}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300"
               />

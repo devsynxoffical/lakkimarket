@@ -496,7 +496,7 @@ async function main() {
       key: 'media_config',
       value: {
         maxImagesPerPost: 15,
-        maxVideoDurationSeconds: 120,
+        maxVideoDurationSeconds: 300,
         maxImageSizeMb: 5,
         maxVideoSizeMb: 50,
         watermarkEnabled: true,

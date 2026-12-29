@@ -3,8 +3,8 @@ import { AppError } from './error_handler';
 
 export const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const MAX_LISTING_IMAGES = 15;
-export const MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB (2 min max)
-export const MAX_VIDEO_DURATION_SECONDS = 120; // 2 minutes
+export const MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
+export const MAX_VIDEO_DURATION_SECONDS = 300; // 5 minutes
 
 // Released mobile app builds label every multipart file with this generic type.
 // It is accepted here because the real format is always verified from the file

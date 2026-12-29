@@ -68,7 +68,7 @@ class AppState extends ChangeNotifier {
   bool _remoteReferralEnabled = true;
   bool _remoteRequireShopPaymentOnApply = false;
   int _remoteMaxImagesPerPost = 15;
-  int _remoteMaxVideoDurationSeconds = 120;
+  int _remoteMaxVideoDurationSeconds = 300;
   bool _remoteWatermarkEnabled = true;
   Map<String, String> _legalContent = const {};
   List<Map<String, dynamic>> _tutorialsContent = const [];

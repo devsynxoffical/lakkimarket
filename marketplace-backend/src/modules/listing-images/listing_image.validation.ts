@@ -11,7 +11,7 @@ export const uploadListingVideoBodySchema = z
     durationSeconds: z.coerce
       .number()
       .min(0)
-      .max(120, 'Video duration cannot exceed 2 minutes (120 seconds)')
+      .max(300, 'Video duration cannot exceed 5 minutes (300 seconds)')
       .optional(),
   })
   .strict();

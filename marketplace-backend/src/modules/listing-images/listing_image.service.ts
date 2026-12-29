@@ -283,7 +283,7 @@ export class ListingImageService {
     ) {
       throw new AppError(
         400,
-        `Video duration cannot exceed ${MAX_VIDEO_DURATION_SECONDS} seconds (2 minutes)`,
+        `Video duration cannot exceed ${MAX_VIDEO_DURATION_SECONDS} seconds (5 minutes)`,
       );
     }
 
