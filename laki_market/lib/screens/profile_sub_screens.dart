@@ -1846,7 +1846,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           const SizedBox(height: 14),
                           LakkiLabeledField(
                             label: 'Mobile number',
-                            hintText: '0300-5551234',
+                            hintText: '03XX-XXXXXXX',
                             controller: _phoneController,
                             keyboardType: TextInputType.phone,
                           ),
@@ -1961,9 +1961,23 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           const SizedBox(height: 20),
                           ElevatedButton(
                             onPressed: () {
+                              final phone = _phoneController.text.trim();
+                              final digits =
+                                  phone.replaceAll(RegExp(r'[^0-9]'), '');
+                              if (phone.isNotEmpty && digits.length < 10) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Please enter a valid mobile number.',
+                                    ),
+                                    backgroundColor: AppColors.accentRed,
+                                  ),
+                                );
+                                return;
+                              }
                               state.updateProfile(
                                 name: _nameController.text,
-                                phone: _phoneController.text,
+                                phone: phone,
                                 email: state.userEmail,
                                 district: _district,
                                 area: _areaController.text,

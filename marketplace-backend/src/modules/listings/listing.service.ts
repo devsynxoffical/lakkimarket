@@ -7,6 +7,7 @@ import {
   PrismaClient,
   RoleName,
 } from '@prisma/client';
+import { isSamplePhone } from '../../utils/sample_phone';
 import { AppError } from '../../middleware/error_handler';
 import {
   getMonetizationConfig,
@@ -183,6 +184,31 @@ export function toListingDto(
   };
 }
 
+/** Keeps the app's example number out of ads, so buyers never call it. */
+function withoutSamplePhone<
+  T extends {
+    contactPhone?: string | null;
+    whatsappPhone?: string | null;
+    chatOnly?: boolean;
+    hidePhone?: boolean;
+  },
+>(input: T): T {
+  const contactIsSample = isSamplePhone(input.contactPhone);
+  const whatsappIsSample = isSamplePhone(input.whatsappPhone);
+  if (!contactIsSample && !whatsappIsSample) return input;
+  if (!input.chatOnly && !input.hidePhone) {
+    throw new AppError(
+      400,
+      'Please enter your own phone number. 0300-5551234 is only an example.',
+    );
+  }
+  return {
+    ...input,
+    ...(contactIsSample ? { contactPhone: null } : {}),
+    ...(whatsappIsSample ? { whatsappPhone: null } : {}),
+  };
+}
+
 /** Removes the seller's numbers for buyers when the ad hides them. */
 export function hideContactNumbers<
   T extends {
@@ -315,6 +341,7 @@ export class ListingService {
   }
 
   async createListing(sellerId: string, input: CreateListingInput) {
+    input = withoutSamplePhone(input);
     await validateCategoryRefs(
       this.prisma,
       input.categoryId,
@@ -740,6 +767,7 @@ export class ListingService {
     input: UpdateListingInput,
   ) {
     const existing = await this.getOwnedListingOrThrow(listingId, actorUserId);
+    input = withoutSamplePhone(input);
 
     const nextCategoryId = input.categoryId ?? existing.categoryId;
     const nextSubcategoryId =

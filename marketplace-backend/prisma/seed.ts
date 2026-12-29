@@ -585,6 +585,7 @@ async function main() {
   }
 
   await releaseIdRequestsWithoutPhotos();
+  await removeSamplePhones();
 
   console.log('Seed completed successfully.');
 }
@@ -633,6 +634,36 @@ async function releaseIdRequestsWithoutPhotos() {
       }),
       prisma.notification.create(notice(r.ownerId)),
     ]);
+  }
+}
+
+// Same rule as src/utils/sample_phone.ts, which the deployed image lacks.
+const isSamplePhone = (phone: string | null) =>
+  /^(0|92|0092)?3005551234$/.test((phone ?? '').replace(/\D/g, ''));
+
+/** Clears the app's example number where older app versions saved it. */
+async function removeSamplePhones() {
+  const like = { contains: '555' };
+  const users = await prisma.user.findMany({
+    where: { phone: like },
+    select: { id: true, phone: true },
+  });
+  for (const u of users.filter((x) => isSamplePhone(x.phone))) {
+    await prisma.user.update({ where: { id: u.id }, data: { phone: null } });
+  }
+
+  const listings = await prisma.listing.findMany({
+    where: { OR: [{ contactPhone: like }, { whatsappPhone: like }] },
+    select: { id: true, contactPhone: true, whatsappPhone: true },
+  });
+  for (const l of listings) {
+    const data = {
+      ...(isSamplePhone(l.contactPhone) ? { contactPhone: null } : {}),
+      ...(isSamplePhone(l.whatsappPhone) ? { whatsappPhone: null } : {}),
+    };
+    if (Object.keys(data).length > 0) {
+      await prisma.listing.update({ where: { id: l.id }, data });
+    }
   }
 }
 

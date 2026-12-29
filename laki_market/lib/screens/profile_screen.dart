@@ -108,7 +108,9 @@ class ProfileScreen extends StatelessWidget {
                             const SizedBox(height: 2),
                             Text(
                               state.isLoggedIn
-                                  ? state.userPhone
+                                  ? (state.userPhone.isNotEmpty
+                                      ? state.userPhone
+                                      : state.userEmail)
                                   : l10n.t('sign_in_prompt'),
                               style: TextStyle(
                                 fontSize: 12.5,

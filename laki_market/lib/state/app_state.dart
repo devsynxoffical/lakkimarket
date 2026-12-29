@@ -114,7 +114,7 @@ class AppState extends ChangeNotifier {
   String _userId = 'tariq_mahmood';
   String? _backendUserId;
   String _userName = 'Tariq Mahmood';
-  String _userPhone = '0300-5551234';
+  String _userPhone = '';
   String _userEmail = 'tariq.mahmood@gmail.com';
   String? _userPhotoPath;
   SelectedLocation _currentLocation = const SelectedLocation(
@@ -398,7 +398,7 @@ class AppState extends ChangeNotifier {
           _sessionExpired = false;
           _userId = session.userId;
           _userName = session.userName;
-          _userPhone = session.userPhone;
+          _userPhone = _realPhone(session.userPhone);
           _userEmail = session.userEmail;
           final savedQuota = await _backend.loadUserFreeAdsUsed(_userId);
           if (savedQuota != null) {
@@ -1166,7 +1166,18 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _applyAuthenticatedUser(AuthUserInfo user) async {
+  /// Older app versions stored an example number as if it were the user's.
+  static String _realPhone(String? phone) {
+    final value = (phone ?? '').trim();
+    return value.replaceAll(RegExp(r'[^0-9]'), '') == '03005551234'
+        ? ''
+        : value;
+  }
+
+  Future<void> _applyAuthenticatedUser(
+    AuthUserInfo user, {
+    bool isNewAccount = false,
+  }) async {
     _isLoggedIn = true;
     _sessionExpired = false;
     _hasSeenOnboarding = true;
@@ -1175,15 +1186,18 @@ class AppState extends ChangeNotifier {
     } else if (user.email.isNotEmpty) {
       _userName = user.email.split('@').first;
     }
-    if (user.phoneNumber != null && user.phoneNumber!.trim().isNotEmpty) {
-      _userPhone = user.phoneNumber!.trim();
-    }
     if (user.email.trim().isNotEmpty) {
       _userEmail = user.email.trim();
     }
     _userId = user.uid.isNotEmpty
         ? user.uid
         : _userName.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '_');
+    // Only this account's own number, never one left by another account.
+    final session = await _backend.loadSession();
+    _userPhone = _realPhone(user.phoneNumber);
+    if (_userPhone.isEmpty && session?.userId == _userId) {
+      _userPhone = _realPhone(session?.userPhone);
+    }
     final savedQuota = await _backend.loadUserFreeAdsUsed(_userId);
     _freePostsUsed = savedQuota ?? (_userId == 'tariq_mahmood' ? 2 : 0);
     final savedFavs = await _backend.loadUserSavedIds(_userId);
@@ -1202,7 +1216,8 @@ class AppState extends ChangeNotifier {
           '/api/v1/auth/sync',
           body: {
             'name': _userName,
-            if (_userPhone.trim().isNotEmpty) 'phone': _userPhone.trim(),
+            // The number saved on the server wins on every later sign-in.
+            if (isNewAccount && _userPhone.isNotEmpty) 'phone': _userPhone,
           },
         );
         if (syncRes.ok && syncRes.data is Map<String, dynamic>) {
@@ -1211,11 +1226,32 @@ class AppState extends ChangeNotifier {
           final backendId = (userMap['id'] as String?) ?? '';
           if (backendId.isNotEmpty) {
             _setBackendUserId(backendId);
+            await _adoptServerPhone(userMap['phone'] as String?);
           }
         }
       } catch (_) {}
       unawaited(_registerForPush());
     }
+  }
+
+  Future<void> _adoptServerPhone(String? serverPhone) async {
+    if (!_isLoggedIn) return;
+    final saved = _realPhone(serverPhone);
+    if (saved.isEmpty) {
+      // For example when the phone was offline while signing up.
+      if (_userPhone.isNotEmpty) {
+        await _api.patch('/api/v1/users/me', body: {'phone': _userPhone});
+      }
+      return;
+    }
+    if (saved == _userPhone) return;
+    _userPhone = saved;
+    await _backend.createSession(
+      userId: _userId,
+      userName: _userName,
+      userPhone: _userPhone,
+      userEmail: _userEmail,
+    );
   }
 
   Future<AuthActionResult> signInWithEmail({
@@ -1246,7 +1282,7 @@ class AppState extends ChangeNotifier {
       password: password,
     );
     if (res.success && res.user != null) {
-      await _applyAuthenticatedUser(res.user!);
+      await _applyAuthenticatedUser(res.user!, isNewAccount: true);
       notifyListeners();
     }
     return res;
@@ -1331,7 +1367,7 @@ class AppState extends ChangeNotifier {
     _sessionExpired = false;
     _hasSeenOnboarding = true;
     if (name != null && name.trim().isNotEmpty) _userName = name.trim();
-    if (phone != null && phone.trim().isNotEmpty) _userPhone = phone.trim();
+    _userPhone = phone?.trim() ?? '';
     if (email != null && email.trim().isNotEmpty) _userEmail = email.trim();
     _userId = _userName.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '_');
     final savedQuota = await _backend.loadUserFreeAdsUsed(_userId);
@@ -1369,6 +1405,7 @@ class AppState extends ChangeNotifier {
     _userVerificationRejectionReason = null;
     _verificationLoadedFor = null;
     _backendUserId = null;
+    _userPhone = '';
     // Needs the account's sign-in, so it has to run before signing out.
     await _unregisterFromPush();
     await _authService.signOut();
@@ -1636,7 +1673,7 @@ class AppState extends ChangeNotifier {
             '/api/v1/users/me',
             body: {
               'name': _userName,
-              if (_userPhone.isNotEmpty) 'phone': _userPhone,
+              'phone': _userPhone.isEmpty ? null : _userPhone,
               'settings': {
                 'language': _isUrdu ? 'ur' : 'en',
                 'themeMode': _themeMode == ThemeMode.dark

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isSamplePhone } from '../../utils/sample_phone';
 
 export const syncAuthSchema = z.object({
   name: z
@@ -13,7 +14,8 @@ export const syncAuthSchema = z.object({
     .min(7, 'Phone number is too short')
     .max(20, 'Phone number is too long')
     .optional()
-    .nullable(),
+    .nullable()
+    .transform((phone) => (isSamplePhone(phone) ? undefined : phone)),
   avatarUrl: z
     .string()
     .trim()

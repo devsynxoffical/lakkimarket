@@ -61,7 +61,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   final _descriptionController = TextEditingController();
   final _descriptionUrController = TextEditingController();
   final _areaController = TextEditingController(text: 'Lakki City');
-  final _phoneController = TextEditingController(text: '0300-5551234');
+  final _phoneController = TextEditingController();
   final _whatsappController = TextEditingController();
   String _category = 'Bikes';
   String _subcategory =
@@ -160,6 +160,27 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       _educationCtrl.text = item.attributes['Education'] ?? '';
       _jobTypeCtrl.text = item.attributes['Job Type'] ?? '';
     }
+  }
+
+  String? _phoneFilledFor;
+  String _filledPhone = '';
+
+  /// This page stays open behind the other tabs, so the number has to follow
+  /// the signed-in account. A number the user typed for this ad is kept.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_isEditing) return;
+    final state = AppScope.of(context);
+    final account = state.isLoggedIn ? state.userId : '';
+    final untouched = _phoneController.text == _filledPhone;
+    if (account == _phoneFilledFor &&
+        (!untouched || state.userPhone == _filledPhone)) {
+      return;
+    }
+    _phoneFilledFor = account;
+    _filledPhone = state.userPhone;
+    _phoneController.text = _filledPhone;
   }
 
   @override
@@ -2190,7 +2211,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                   horizontal: 10,
                                   vertical: 10,
                                 ),
-                                hintText: '0300-5551234',
+                                hintText: '03XX-XXXXXXX',
                                 enabledBorder: _missingFields.contains('phone')
                                     ? OutlineInputBorder(
                                         borderRadius: BorderRadius.circular(12),

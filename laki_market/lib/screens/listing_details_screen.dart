@@ -1309,6 +1309,7 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                 children: [
                   if (!item.chatOnly &&
                       !item.hidePhone &&
+                      item.sellerPhone.isNotEmpty &&
                       (item.effectiveOwnerId != state.userId ||
                           state.showCallNumber)) ...[
                     Expanded(
@@ -1329,6 +1330,7 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                   ],
                   if (!item.chatOnly &&
                       !item.hidePhone &&
+                      item.effectiveWhatsappPhone.isNotEmpty &&
                       (item.effectiveOwnerId != state.userId ||
                           state.showWhatsappNumber)) ...[
                     Expanded(

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isSamplePhone } from '../../utils/sample_phone';
 
 export const updateUserSettingsSchema = z
   .object({
@@ -22,7 +23,8 @@ export const updateMyProfileSchema = z
       .min(7, 'Phone number is too short')
       .max(20, 'Phone number is too long')
       .optional()
-      .nullable(),
+      .nullable()
+      .transform((phone) => (isSamplePhone(phone) ? undefined : phone)),
     avatarUrl: z
       .string()
       .trim()
