@@ -486,6 +486,11 @@ class AppState extends ChangeNotifier {
         await _loadMyShop();
         await _loadUserVerification();
       }
+      unawaited(_loadPromotionPackages());
+      if (_savedIds.isNotEmpty) {
+        final soldRes = await _api.get('/api/v1/listings?showSold=true&limit=50');
+        _mergeSoldSavedListings(soldRes);
+      }
 
       if (_isLoggedIn) {
         final favRes = await _api.get('/api/v1/favorites');
@@ -546,14 +551,18 @@ class AppState extends ChangeNotifier {
         _api.get('/api/v1/shops'),
         if (_isLoggedIn) _api.get('/api/v1/listings/my?limit=50'),
         if (_isLoggedIn) _api.get('/api/v1/favorites'),
+        if (_savedIds.isNotEmpty)
+          _api.get('/api/v1/listings?showSold=true&limit=50'),
       ]);
       var changed = _mergeRemoteListings(results[0]);
       changed = _mergePublicShops(results[1]) || changed;
-      if (_isLoggedIn && results.length > 2) {
-        changed = _mergeMyListings(results[2]) || changed;
+      var idx = 2;
+      if (_isLoggedIn) {
+        changed = _mergeMyListings(results[idx++]) || changed;
+        changed = _mergeFavoriteListings(results[idx++]) || changed;
       }
-      if (_isLoggedIn && results.length > 3) {
-        changed = _mergeFavoriteListings(results[3]) || changed;
+      if (_savedIds.isNotEmpty && idx < results.length) {
+        changed = _mergeSoldSavedListings(results[idx]) || changed;
       }
       if (_isLoggedIn) {
         changed = await _loadMyShop() || changed;
@@ -1032,6 +1041,7 @@ class AppState extends ChangeNotifier {
             : const []);
     final favItems = rawList
         .whereType<Map<String, dynamic>>()
+        .map((entry) => (entry['listing'] as Map<String, dynamic>?) ?? entry)
         .map(_listingFromBackendJson)
         .where((e) => e.id.isNotEmpty)
         .toList();
@@ -1045,6 +1055,24 @@ class AppState extends ChangeNotifier {
     _listings = [
       for (final existing in _listings) favById[existing.id] ?? existing,
       ...favItems.where((e) => !existingIds.contains(e.id)),
+    ];
+    return true;
+  }
+
+  bool _mergeSoldSavedListings(ApiResponse res) {
+    if (!res.ok || res.data is! Map<String, dynamic>) return false;
+    final data = res.data as Map<String, dynamic>;
+    final soldSaved = (data['items'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(_listingFromBackendJson)
+        .where((e) => e.id.isNotEmpty && _savedIds.contains(e.id))
+        .toList();
+    if (soldSaved.isEmpty) return false;
+    final byId = {for (final item in soldSaved) item.id: item};
+    final existingIds = _listings.map((e) => e.id).toSet();
+    _listings = [
+      for (final existing in _listings) byId[existing.id] ?? existing,
+      ...soldSaved.where((e) => !existingIds.contains(e.id)),
     ];
     return true;
   }
@@ -5307,7 +5335,40 @@ class AppState extends ChangeNotifier {
     ),
   ];
 
-  List<PromotionPackage> get promotionPackages => defaultPromotionPackages;
+  List<PromotionPackage> _remotePromotionPackages = const [];
+
+  List<PromotionPackage> get promotionPackages =>
+      _remotePromotionPackages.isNotEmpty
+          ? _remotePromotionPackages
+          : defaultPromotionPackages;
+
+  Future<void> _loadPromotionPackages() async {
+    if (!BackendConfig.isApiEnabled) return;
+    try {
+      final res = await _api.get('/api/v1/promotions/packages');
+      if (!res.ok || res.data is! List) return;
+      final parsed = (res.data as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .map((m) {
+            final id = (m['id'] as String?) ?? '';
+            final name = (m['name'] as String?) ?? 'Featured Boost';
+            final price = ((m['price'] ?? m['pricePkr']) as num?)?.toInt() ?? 0;
+            final days = (m['durationDays'] as num?)?.toInt() ?? 7;
+            return PromotionPackage(
+              id: id,
+              name: name,
+              pricePkr: price,
+              durationDays: days,
+            );
+          })
+          .where((p) => p.id.isNotEmpty)
+          .toList();
+      if (parsed.isNotEmpty) {
+        _remotePromotionPackages = parsed;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
 
   final List<ListingPromotionRecord> _listingPromotions =
       <ListingPromotionRecord>[];
@@ -5349,10 +5410,23 @@ class AppState extends ChangeNotifier {
       orElse: () => promotionPackages.first,
     );
     if (BackendConfig.isApiEnabled) {
+      if (_remotePromotionPackages.isEmpty) {
+        await _loadPromotionPackages();
+      }
+      var resolvedPackageId = packageId;
+      if (_remotePromotionPackages.isNotEmpty &&
+          !_remotePromotionPackages.any((p) => p.id == resolvedPackageId)) {
+        final matched = _remotePromotionPackages.firstWhere(
+          (p) =>
+              p.durationDays == pkg.durationDays || p.pricePkr == pkg.pricePkr,
+          orElse: () => _remotePromotionPackages.first,
+        );
+        resolvedPackageId = matched.id;
+      }
       final uploadedProofUrl = await _uploadPaymentProofIfLocal(proofPath);
       final resp = await _api.post('/api/v1/promotions/apply', body: {
         'listingId': listingId,
-        'packageId': packageId,
+        'packageId': resolvedPackageId,
         'referenceCode': trimmedRef,
         if (uploadedProofUrl != null && uploadedProofUrl.isNotEmpty)
           'proofUrl': uploadedProofUrl,

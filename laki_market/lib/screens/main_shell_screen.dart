@@ -208,7 +208,7 @@ class _MainShellScreenState extends State<MainShellScreen>
       return;
     }
     setState(() => _currentIndex = index);
-    if (index == 0) _refreshFeed();
+    if (index == 0 || index == 1) _refreshFeed();
     if (index == 3) _refreshChats();
   }
 
