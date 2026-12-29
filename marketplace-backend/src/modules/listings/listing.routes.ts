@@ -101,6 +101,7 @@ export function createListingRouter(
           String(req.params.id),
           req.authUser?.id,
           req.authUser?.roles ?? [],
+          typeof req.query.guestId === 'string' ? req.query.guestId : undefined,
         );
         return sendSuccess(res, listing, 'Listing details fetched');
       } catch (err) {

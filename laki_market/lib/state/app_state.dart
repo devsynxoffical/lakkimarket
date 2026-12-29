@@ -1269,7 +1269,10 @@ class AppState extends ChangeNotifier {
   /// returns the shared total that every user sees.
   Future<void> _reportViewToBackend(String id) async {
     if (!BackendConfig.isApiEnabled || !_serverIdPattern.hasMatch(id)) return;
-    final res = await _api.get('/api/v1/listings/$id');
+    // Identifies this phone, so people browsing without an account count too.
+    final guestId = await _backend.loadGuestId();
+    final res =
+        await _api.get('/api/v1/listings/$id', query: {'guestId': guestId});
     if (!res.ok || res.data is! Map<String, dynamic>) return;
     final views =
         ((res.data as Map<String, dynamic>)['viewsCount'] as num?)?.toInt();

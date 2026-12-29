@@ -451,6 +451,7 @@ model Listing {
   images        ListingImage[]
   favorites     Favorite[]
   views         ListingView[]
+  guestViews    ListingGuestView[]
   attributes    ListingAttribute[]
   conversations Conversation[]
   reports       ListingReport[]
@@ -531,6 +532,21 @@ model ListingView {
   @@unique([listingId, userId])
   @@index([userId])
   @@map("listing_views")
+}
+
+/// Phones that opened an ad, so guests count once each. [claimed] means an
+/// account on that phone already accounts for the view.
+model ListingGuestView {
+  id        String   @id @default(uuid()) @db.Uuid
+  guestId   String   @map("guest_id") @db.Uuid
+  listingId String   @map("listing_id") @db.Uuid
+  claimed   Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([listingId, guestId])
+  @@map("listing_guest_views")
 }
 
 model ListingAttribute {

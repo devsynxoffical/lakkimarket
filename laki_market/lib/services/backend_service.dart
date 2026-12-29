@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -74,6 +76,7 @@ class BackendActionResult {
 /// blocked users, and moderation reports.
 class BackendService {
   static const _kSessionKey = 'lakki_auth_session_v1';
+  static const String _kGuestIdKey = 'guest_id_v1';
   static const _kOnboardingKey = 'lakki_has_seen_onboarding_v1';
   static const _kIsUrduKey = 'lakki_is_urdu_v1';
   static const _kThemeModeKey = 'lakki_theme_mode_v1';
@@ -153,6 +156,26 @@ class BackendService {
   Future<void> clearSession() async {
     final prefs = await _getPrefs();
     await prefs.remove(_kSessionKey);
+  }
+
+  /// A random ID for this installation, created on first use.
+  Future<String> loadGuestId() => _guestId ??= _loadOrCreateGuestId();
+
+  static Future<String>? _guestId;
+
+  Future<String> _loadOrCreateGuestId() async {
+    final prefs = await _getPrefs();
+    final saved = prefs.getString(_kGuestIdKey);
+    if (saved != null) return saved;
+    final random = Random.secure();
+    final hex = [
+      for (var i = 0; i < 16; i++)
+        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ].join();
+    final id = '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+        '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+    await prefs.setString(_kGuestIdKey, id);
+    return id;
   }
 
   Future<bool> loadHasSeenOnboarding() async {

@@ -602,10 +602,58 @@ export class ListingService {
     };
   }
 
+  /**
+   * Counts each account once per ad and each signed-out phone once per ad.
+   * Someone who opens an ad as a guest and then signs in is one viewer, and
+   * owners never count. Returns whether the count went up.
+   */
+  private async recordView(
+    listingId: string,
+    userId: string | undefined,
+    isOwner: boolean,
+    guestId: string | undefined,
+  ): Promise<boolean> {
+    if (!userId && !guestId) return false;
+    return this.prisma.$transaction(async (tx) => {
+      let isNew = false;
+      if (userId && !isOwner) {
+        const { count } = await tx.listingView.createMany({
+          data: [{ listingId, userId }],
+          skipDuplicates: true,
+        });
+        isNew = count > 0;
+      }
+      if (guestId) {
+        const { count: added } = await tx.listingGuestView.createMany({
+          data: [{ listingId, guestId, claimed: Boolean(userId) }],
+          skipDuplicates: true,
+        });
+        if (!userId) {
+          isNew = added > 0;
+        } else if (added === 0 && isNew) {
+          const { count: claimed } = await tx.listingGuestView.updateMany({
+            where: { listingId, guestId, claimed: false },
+            data: { claimed: true },
+          });
+          // This phone was already counted as a guest.
+          if (claimed > 0) isNew = false;
+        }
+      }
+      if (isNew) {
+        await tx.listing.update({
+          where: { id: listingId },
+          data: { viewsCount: { increment: 1 } },
+        });
+      }
+      return isNew;
+    });
+  }
+
   async getListingById(
     listingId: string,
     viewerUserId?: string,
     viewerRoles: RoleName[] = [],
+    guestId?: string,
   ) {
     if (!uuidRegex.test(listingId)) {
       throw new AppError(400, 'Invalid listing ID');
@@ -648,20 +696,13 @@ export class ListingService {
       isFavorited = Boolean(fav);
     }
 
-    // Each account counts once per ad; owners and guests are not counted.
-    if (viewerUserId && !isOwner && isPubliclyVisible) {
-      const isNewViewer = await this.prisma.$transaction(async (tx) => {
-        const { count } = await tx.listingView.createMany({
-          data: [{ listingId: listing.id, userId: viewerUserId }],
-          skipDuplicates: true,
-        });
-        if (count === 0) return false;
-        await tx.listing.update({
-          where: { id: listing.id },
-          data: { viewsCount: { increment: 1 } },
-        });
-        return true;
-      });
+    if (isPubliclyVisible) {
+      const isNewViewer = await this.recordView(
+        listing.id,
+        viewerUserId,
+        isOwner,
+        guestId && uuidRegex.test(guestId) ? guestId.toLowerCase() : undefined,
+      );
       if (isNewViewer) listing.viewsCount += 1;
     }
 
