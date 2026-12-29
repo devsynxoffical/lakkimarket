@@ -47,7 +47,9 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
     _cityCtrl = TextEditingController(text: shop?.city ?? '');
     _addressCtrl = TextEditingController(text: shop?.address ?? '');
     _phoneCtrl = TextEditingController(text: shop?.contactNumber ?? '');
-    _category = shop?.category ?? ShopCategories.selectable.first;
+    _category = ShopCategories.selectable.contains(shop?.category)
+        ? shop!.category
+        : ShopCategories.selectable.first;
     _logoPath = shop?.logoImage ?? '';
     _coverPath = shop?.coverImage ?? '';
   }
@@ -96,13 +98,13 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
     }
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _submitting = true);
 
     final state = AppScope.of(context);
     final res = _isEdit
-        ? state.updateShop(
+        ? await state.updateShop(
             shopId: widget.existingShop!.id,
             name: _nameCtrl.text,
             category: _category,
@@ -113,7 +115,7 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
             logoImage: _logoPath,
             coverImage: _coverPath,
           )
-        : state.createShop(
+        : await state.createShop(
             name: _nameCtrl.text,
             category: _category,
             city: _cityCtrl.text,
@@ -132,7 +134,7 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
         'already_has_shop' => 'You can create one shop per account.',
         'duplicate_receipt' =>
           'Duplicate payment reference or receipt. Please use a unique payment.',
-        _ => 'Please check your shop details.',
+        _ => res.messageOr('Please check your shop details.'),
       };
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       return;
@@ -141,9 +143,11 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          _isEdit
-              ? 'Shop updated.'
-              : 'Shop submitted for admin approval.',
+          res.mediaUploadFailed
+              ? 'Shop saved, but its photos could not be uploaded. Please edit it and add them again.'
+              : _isEdit
+                  ? 'Shop updated.'
+                  : 'Shop submitted for admin approval.',
         ),
       ),
     );
@@ -230,7 +234,7 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
                 hintText: 'e.g. Lakki Marwat, Lahore',
               ),
               validator: (v) {
-                if (v == null || v.trim().isEmpty) {
+                if (v == null || v.trim().length < 2) {
                   return 'City is required.';
                 }
                 return null;
@@ -298,7 +302,7 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
                     SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'First-time Shop Creation is FREE! You get 5 free shop listings. After 5 free listings, a PKR 300/month subscription applies (pending dues suspend the shop while keeping all your data safe).',
+                        'First-time Shop Creation is FREE! Once an admin approves your shop, you get 5 free shop listings. After 5 free listings, a PKR 300/month subscription applies (pending dues suspend the shop while keeping all your data safe).',
                         style: TextStyle(fontSize: 12.5, height: 1.4),
                       ),
                     ),
@@ -310,7 +314,11 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
             ElevatedButton(
               onPressed: _submitting ? null : _submit,
               child: Text(
-                _isEdit ? 'Save Changes' : 'Submit Shop Application',
+                _submitting
+                    ? 'Saving...'
+                    : _isEdit
+                        ? 'Save Changes'
+                        : 'Submit Shop Application',
               ),
             ),
           ],

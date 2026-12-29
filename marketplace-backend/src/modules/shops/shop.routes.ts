@@ -1,5 +1,6 @@
 import { PrismaClient, RoleName } from '@prisma/client';
 import { NextFunction, Response, Router } from 'express';
+import { CloudinaryProvider } from '../../config/cloudinary';
 import {
   FirebaseAuthProvider,
   FirebaseMessagingProvider,
@@ -10,6 +11,7 @@ import {
   requireRole,
 } from '../../middleware/auth.middleware';
 import { AppError } from '../../middleware/error_handler';
+import { imageUploadMiddleware } from '../../middleware/upload.middleware';
 import { sendSuccess } from '../../utils/api_response';
 import { ShopService } from './shop.service';
 import {
@@ -28,10 +30,11 @@ export function createShopRouter(
   prisma: PrismaClient,
   firebaseAuth: FirebaseAuthProvider,
   firebaseMessaging?: FirebaseMessagingProvider,
+  cloudinary?: CloudinaryProvider,
 ): Router {
   const router = Router();
   const { requireAuth } = createAuthMiddleware({ prisma, firebaseAuth });
-  const shopService = new ShopService(prisma, firebaseMessaging);
+  const shopService = new ShopService(prisma, firebaseMessaging, cloudinary);
   const uuidRegex =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -118,6 +121,46 @@ export function createShopRouter(
       }
     },
   );
+
+  for (const kind of ['logo', 'cover'] as const) {
+    router.post(
+      `/me/${kind}`,
+      requireAuth,
+      imageUploadMiddleware.single('photo'),
+      async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+        try {
+          const shop = await shopService.uploadShopPhoto(
+            req.authUser!.id,
+            kind,
+            req.file,
+          );
+          return sendSuccess(res, { shop }, 'Shop photo updated');
+        } catch (err) {
+          return next(err);
+        }
+      },
+    );
+  }
+
+  for (const method of ['put', 'delete'] as const) {
+    router[method](
+      '/:id/listings/:listingId',
+      requireAuth,
+      async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+        try {
+          const data = await shopService.setListingLinked(
+            req.authUser!.id,
+            String(req.params.id),
+            String(req.params.listingId),
+            method === 'put',
+          );
+          return sendSuccess(res, data, 'Shop ads updated');
+        } catch (err) {
+          return next(err);
+        }
+      },
+    );
+  }
 
   router.post(
     '/:id/follow',

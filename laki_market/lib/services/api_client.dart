@@ -94,6 +94,9 @@ class ApiClient {
   Future<ApiResponse> post(String path, {Map<String, dynamic>? body}) =>
       request('POST', path, body: body);
 
+  Future<ApiResponse> put(String path, {Map<String, dynamic>? body}) =>
+      request('PUT', path, body: body);
+
   Future<ApiResponse> patch(String path, {Map<String, dynamic>? body}) =>
       request('PATCH', path, body: body);
 

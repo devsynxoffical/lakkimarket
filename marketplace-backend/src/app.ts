@@ -142,7 +142,7 @@ export function createApp(deps: AppDependencies = {}) {
   app.use('/api/v1/settings', createSettingRouter(prisma, firebaseAuth));
   app.use(
     '/api/v1/shops',
-    createShopRouter(prisma, firebaseAuth, firebaseMessaging),
+    createShopRouter(prisma, firebaseAuth, firebaseMessaging, cloudinary),
   );
   app.use('/api/v1/referrals', createReferralRouter(prisma, firebaseAuth));
   app.use('/api/v1/promotions', createPromotionRouter(prisma, firebaseAuth));

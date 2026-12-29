@@ -539,6 +539,10 @@ class ShopModel {
     return subscriptionExpiresAtMs! > DateTime.now().millisecondsSinceEpoch;
   }
 
+  /// Approved without a payment: a few products and no end date.
+  bool get isOnFreePlan =>
+      isSubscriptionActive && subscriptionExpiresAtMs == null;
+
   int get daysRemaining {
     if (subscriptionExpiresAtMs == null) return 0;
     final diff = subscriptionExpiresAtMs! - DateTime.now().millisecondsSinceEpoch;
@@ -546,9 +550,11 @@ class ShopModel {
     return (diff / Duration.millisecondsPerDay).ceil();
   }
 
-  bool get isExpiringSoon => isSubscriptionActive && daysRemaining <= 7;
+  bool get isExpiringSoon =>
+      isSubscriptionActive && !isOnFreePlan && daysRemaining <= 7;
 
   ShopModel copyWith({
+    String? ownerId,
     String? name,
     String? category,
     String? city,
@@ -577,7 +583,7 @@ class ShopModel {
   }) {
     return ShopModel(
       id: id,
-      ownerId: ownerId,
+      ownerId: ownerId ?? this.ownerId,
       ownerName: ownerName,
       name: name ?? this.name,
       category: category ?? this.category,
@@ -666,7 +672,7 @@ class ShopModel {
             : ShopSubscriptionStatus.pending);
     final rawExpiresAt = (json['subscriptionExpiresAtMs'] as num?)?.toInt();
     final expiresAtMs = rawExpiresAt ??
-        (subStatus == ShopSubscriptionStatus.active
+        (subStatusName == null && subStatus == ShopSubscriptionStatus.active
             ? DateTime.now()
                 .add(const Duration(days: 30))
                 .millisecondsSinceEpoch

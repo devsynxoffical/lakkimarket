@@ -1,7 +1,7 @@
 import { ListingCondition, ListingStatus } from '@prisma/client';
 import { z } from 'zod';
 
-const listingAttributeInputSchema = z
+export const listingAttributeInputSchema = z
   .object({
     key: z.string().trim().min(1).max(50),
     value: z.string().trim().min(1).max(200),

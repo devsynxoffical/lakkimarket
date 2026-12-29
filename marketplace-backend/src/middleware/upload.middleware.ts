@@ -136,7 +136,7 @@ export function validateUploadedVideoFile(file: Express.Multer.File): void {
   ) {
     throw new AppError(
       413,
-      'Video file exceeds maximum allowed size (50MB / 2 min max)',
+      'Video file exceeds maximum allowed size (50MB / 5 min max)',
     );
   }
 

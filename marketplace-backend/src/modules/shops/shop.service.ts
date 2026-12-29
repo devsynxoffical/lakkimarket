@@ -10,9 +10,19 @@ import {
   ShopSubscriptionStatus,
   ShopVerificationStatus,
 } from '@prisma/client';
+import {
+  CloudinaryProvider,
+  defaultCloudinaryProvider,
+} from '../../config/cloudinary';
 import { FirebaseMessagingProvider } from '../../config/firebase';
 import { AppError } from '../../middleware/error_handler';
-import { validateCategoryRefs } from '../listings/listing.service';
+import { validateUploadedImageFile } from '../../middleware/upload.middleware';
+import {
+  hideContactNumbers,
+  listingInclude,
+  toListingDto,
+  validateCategoryRefs,
+} from '../listings/listing.service';
 import {
   assertNoDuplicateReceipt,
   computeReceiptHash,
@@ -39,11 +49,18 @@ import {
 const uuidRegex =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const productInclude = {
-  images: { orderBy: { sortOrder: 'asc' } },
-  category: { select: { id: true, name: true, slug: true } },
-  subcategory: { select: { id: true, name: true, slug: true } },
-} satisfies Prisma.ListingInclude;
+/** Public shops: approved, and on the free starter plan or paid up. */
+function visibleShopFilter(now: Date): Prisma.ShopWhereInput {
+  return {
+    approvalStatus: ShopApprovalStatus.APPROVED,
+    subscriptionStatus: ShopSubscriptionStatus.ACTIVE,
+    isTemporarilyDeactivated: false,
+    OR: [
+      { subscriptionExpiresAt: null },
+      { subscriptionExpiresAt: { gt: now } },
+    ],
+  };
+}
 
 export class ShopService {
   private readonly notifications: NotificationService;
@@ -51,6 +68,7 @@ export class ShopService {
   constructor(
     private readonly prisma: PrismaClient,
     firebaseMessaging?: FirebaseMessagingProvider,
+    private readonly cloudinary: CloudinaryProvider = defaultCloudinaryProvider,
   ) {
     this.notifications = new NotificationService(prisma, firebaseMessaging);
   }
@@ -59,21 +77,18 @@ export class ShopService {
     const q = query.q?.trim();
     const category = query.category?.trim();
     const city = query.city?.trim();
-    const now = new Date();
-
     const activeShopFilter: Prisma.ShopWhereInput = {
-      approvalStatus: ShopApprovalStatus.APPROVED,
-      subscriptionStatus: ShopSubscriptionStatus.ACTIVE,
-      isTemporarilyDeactivated: false,
-      subscriptionExpiresAt: { gt: now },
+      AND: [
+        visibleShopFilter(new Date()),
+        ...(category && category.toLowerCase() !== 'all'
+          ? [{ category: { equals: category, mode: 'insensitive' as const } }]
+          : []),
+      ],
     };
 
     const shops = await this.prisma.shop.findMany({
       where: {
         ...activeShopFilter,
-        ...(category && category.toLowerCase() !== 'all'
-          ? { category: { equals: category, mode: 'insensitive' } }
-          : {}),
         ...(city ? { city: { contains: city, mode: 'insensitive' } } : {}),
         ...(q
           ? {
@@ -98,34 +113,31 @@ export class ShopService {
       orderBy: { createdAt: 'desc' },
     });
 
-    const products = q
-      ? await this.prisma.listing.findMany({
-          where: {
-            deletedAt: null,
-            status: ListingStatus.APPROVED,
-            visibility: ListingVisibility.SHOP_ONLY,
-            shop: {
-              ...activeShopFilter,
-              ...(category && category.toLowerCase() !== 'all'
-                ? { category: { equals: category, mode: 'insensitive' } }
-                : {}),
-            },
-            OR: [
-              { title: { contains: q, mode: 'insensitive' } },
-              { description: { contains: q, mode: 'insensitive' } },
-              { brand: { contains: q, mode: 'insensitive' } },
-            ],
-          },
-          include: {
-            shop: { select: { id: true, name: true, city: true } },
-            ...productInclude,
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 40,
-        })
-      : [];
+    const products = await this.prisma.listing.findMany({
+      where: {
+        deletedAt: null,
+        status: ListingStatus.APPROVED,
+        visibility: ListingVisibility.SHOP_ONLY,
+        shop: activeShopFilter,
+        ...(q
+          ? {
+              OR: [
+                { title: { contains: q, mode: 'insensitive' } },
+                { description: { contains: q, mode: 'insensitive' } },
+                { brand: { contains: q, mode: 'insensitive' } },
+              ],
+            }
+          : {}),
+      },
+      include: listingInclude,
+      orderBy: { createdAt: 'desc' },
+      take: q ? 40 : 100,
+    });
 
-    return { shops, products };
+    return {
+      shops,
+      products: products.map((p) => hideContactNumbers(toListingDto(p))),
+    };
   }
 
   async getMyShop(ownerId: string) {
@@ -177,9 +189,8 @@ export class ShopService {
           contactPhone: input.contactPhone,
           logoUrl: input.logoUrl ?? null,
           coverUrl: input.coverUrl ?? null,
-          approvalStatus: hasReceipt
-            ? ShopApprovalStatus.PENDING
-            : ShopApprovalStatus.APPROVED,
+          approvalStatus: ShopApprovalStatus.PENDING,
+          // Without a receipt the shop starts on the free plan once approved.
           subscriptionStatus: hasReceipt
             ? ShopSubscriptionStatus.PENDING
             : ShopSubscriptionStatus.ACTIVE,
@@ -333,8 +344,8 @@ export class ShopService {
           amount: new Prisma.Decimal(config.shopSubscriptionFeePkr),
           currency: 'PKR',
           status: PaymentStatus.PENDING,
-          referenceCode: input.referenceCode.trim(),
-          proofUrl: input.proofUrl.trim(),
+          referenceCode: input.referenceCode ?? null,
+          proofUrl: input.proofUrl ?? null,
           receiptHash,
         },
       });
@@ -345,7 +356,7 @@ export class ShopService {
       userId: ownerId,
       type: NotificationType.PAYMENT_SUBMITTED,
       title: 'Shop Renewal Submitted',
-      body: `Your Rs. ${config.shopSubscriptionFeePkr} renewal receipt (${result.payment.referenceCode}) is pending admin approval.`,
+      body: `Your Rs. ${config.shopSubscriptionFeePkr} renewal payment is pending admin approval.`,
       data: {
         shopId: shop.id,
         subscriptionId: result.subscription.id,
@@ -363,9 +374,21 @@ export class ShopService {
     if (shop.ownerId !== ownerId) {
       throw new AppError(403, 'You can only update your own shop');
     }
+    // Fixing a rejected free shop sends it back for approval. Rejected paid
+    // applications need a new payment instead.
+    const isResubmission =
+      shop.approvalStatus === ShopApprovalStatus.REJECTED &&
+      (await this.prisma.shopSubscription.count({ where: { shopId } })) === 0;
     return this.prisma.shop.update({
       where: { id: shopId },
       data: {
+        ...(isResubmission
+          ? {
+              approvalStatus: ShopApprovalStatus.PENDING,
+              subscriptionStatus: ShopSubscriptionStatus.ACTIVE,
+              rejectionReason: null,
+            }
+          : {}),
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.category !== undefined ? { category: input.category } : {}),
         ...(input.city !== undefined ? { city: input.city } : {}),
@@ -387,18 +410,30 @@ export class ShopService {
       throw new AppError(404, 'Shop not found');
     }
 
+    // Includes the owner's marketplace ads that are linked to the shop.
     const products = await this.prisma.listing.findMany({
-      where: {
-        shopId,
-        deletedAt: null,
-        visibility: ListingVisibility.SHOP_ONLY,
-        status: ListingStatus.APPROVED,
-      },
-      include: productInclude,
+      where: { shopId, deletedAt: null, status: ListingStatus.APPROVED },
+      include: listingInclude,
       orderBy: { createdAt: 'desc' },
     });
+    const followersCount = await this.prisma.shopFollow.count({
+      where: { shopId },
+    });
+    const isFollowing =
+      viewerUserId !== undefined &&
+      (await this.prisma.shopFollow.count({
+        where: { shopId, userId: viewerUserId },
+      })) > 0;
 
-    return { shop, products };
+    return {
+      shop,
+      products: products.map((p) => {
+        const dto = toListingDto(p);
+        return isOwner ? dto : hideContactNumbers(dto);
+      }),
+      followersCount,
+      isFollowing,
+    };
   }
 
   async listOwnerShopProducts(ownerId: string, shopId: string) {
@@ -409,16 +444,70 @@ export class ShopService {
       throw new AppError(403, 'Only the shop owner can manage shop products');
     }
 
-    return this.prisma.listing.findMany({
+    const products = await this.prisma.listing.findMany({
       where: {
         shopId,
         sellerId: ownerId,
         deletedAt: null,
         visibility: ListingVisibility.SHOP_ONLY,
       },
-      include: productInclude,
+      include: listingInclude,
       orderBy: { createdAt: 'desc' },
     });
+    return products.map((p) => toListingDto(p));
+  }
+
+  async uploadShopPhoto(
+    ownerId: string,
+    kind: 'logo' | 'cover',
+    file: Express.Multer.File | undefined,
+  ) {
+    if (!file?.buffer) throw new AppError(400, 'A photo file is required');
+    validateUploadedImageFile(file);
+    const shop = await this.getMyShop(ownerId);
+    const uploaded = await this.cloudinary.uploadImage(file.buffer, {
+      folder: `lakki-market/shops/${shop.id}`,
+      publicId: `${kind}_${Date.now()}`,
+    });
+    return this.prisma.shop.update({
+      where: { id: shop.id },
+      data:
+        kind === 'logo'
+          ? { logoUrl: uploaded.url }
+          : { coverUrl: uploaded.url },
+    });
+  }
+
+  /** Shows or stops showing one of the owner's marketplace ads in the shop. */
+  async setListingLinked(
+    ownerId: string,
+    shopId: string,
+    listingId: string,
+    linked: boolean,
+  ) {
+    if (!uuidRegex.test(shopId) || !uuidRegex.test(listingId)) {
+      throw new AppError(400, 'Invalid shop or ad ID');
+    }
+    const shop = await this.prisma.shop.findUnique({ where: { id: shopId } });
+    if (!shop) throw new AppError(404, 'Shop not found');
+    if (shop.ownerId !== ownerId) {
+      throw new AppError(403, 'Only the shop owner can manage its ads');
+    }
+    if (linked && !isShopSubscriptionActive(shop)) {
+      throw new AppError(403, 'Your shop is not active');
+    }
+    const { count } = await this.prisma.listing.updateMany({
+      where: {
+        id: listingId,
+        sellerId: ownerId,
+        deletedAt: null,
+        visibility: ListingVisibility.MARKETPLACE,
+        ...(linked ? {} : { shopId }),
+      },
+      data: { shopId: linked ? shopId : null },
+    });
+    if (count === 0) throw new AppError(404, 'Ad not found');
+    return { linked };
   }
 
   async createShopProduct(
@@ -492,13 +581,23 @@ export class ShopService {
       input.subcategoryId,
     );
 
-    return this.prisma.listing.create({
+    const product = await this.prisma.listing.create({
       data: {
         sellerId: ownerId,
         shopId: shop.id,
         categoryId: input.categoryId,
         subcategoryId: input.subcategoryId ?? null,
         visibility: ListingVisibility.SHOP_ONLY,
+        ...(input.attributes?.length
+          ? {
+              attributes: {
+                create: input.attributes.map((a) => ({
+                  attributeKey: a.key,
+                  attributeValue: a.value,
+                })),
+              },
+            }
+          : {}),
         status: ListingStatus.APPROVED,
         title: input.title,
         description: input.description,
@@ -510,8 +609,9 @@ export class ShopService {
         area: input.area,
         contactPhone: input.contactPhone ?? shop.contactPhone,
       },
-      include: productInclude,
+      include: listingInclude,
     });
+    return toListingDto(product);
   }
 
   async updateShopProduct(
@@ -548,13 +648,24 @@ export class ShopService {
       await validateCategoryRefs(this.prisma, categoryId, subcategoryId);
     }
 
-    return this.prisma.listing.update({
+    const updated = await this.prisma.listing.update({
       where: { id: productId },
       data: {
         ...(input.title !== undefined ? { title: input.title } : {}),
         ...(input.price !== undefined ? { price: new Prisma.Decimal(input.price) } : {}),
         categoryId,
         subcategoryId,
+        ...(input.attributes !== undefined
+          ? {
+              attributes: {
+                deleteMany: {},
+                create: input.attributes.map((a) => ({
+                  attributeKey: a.key,
+                  attributeValue: a.value,
+                })),
+              },
+            }
+          : {}),
         ...(input.condition !== undefined ? { condition: input.condition } : {}),
         ...(input.description !== undefined ? { description: input.description } : {}),
         ...(input.province !== undefined ? { province: input.province } : {}),
@@ -563,8 +674,9 @@ export class ShopService {
         ...(input.brand !== undefined ? { brand: input.brand } : {}),
         ...(input.contactPhone !== undefined ? { contactPhone: input.contactPhone } : {}),
       },
-      include: productInclude,
+      include: listingInclude,
     });
+    return toListingDto(updated);
   }
 
   async deleteShopProduct(ownerId: string, shopId: string, productId: string) {
@@ -608,6 +720,13 @@ export class ShopService {
       now.getTime() + config.shopSubscriptionDurationDays * 24 * 60 * 60 * 1000,
     );
 
+    // A shop that never submitted a payment starts on the free plan, which has
+    // a product limit and no end date.
+    const isFreePlan =
+      isApproved &&
+      !shop.subscriptionExpiresAt &&
+      (await this.prisma.shopSubscription.count({ where: { shopId } })) === 0;
+
     const updated = await this.prisma.shop.update({
       where: { id: shopId },
       data: {
@@ -617,7 +736,7 @@ export class ShopService {
           ? {
               subscriptionStatus: ShopSubscriptionStatus.ACTIVE,
               subscriptionStartedAt: now,
-              subscriptionExpiresAt: expiresAt,
+              subscriptionExpiresAt: isFreePlan ? null : expiresAt,
               isTemporarilyDeactivated: false,
               deactivatedAt: null,
               rejectionReason: null,
@@ -656,7 +775,9 @@ export class ShopService {
           : NotificationType.SHOP_REJECTED,
         title: isApproved ? 'Shop Approved' : 'Shop Rejected',
         body: isApproved
-          ? `Your shop "${shop.name}" is now active for ${config.shopSubscriptionDurationDays} days!`
+          ? isFreePlan
+            ? `Your shop "${shop.name}" is approved. You can add ${config.freeShopProductsLimit} products for free.`
+            : `Your shop "${shop.name}" is now active for ${config.shopSubscriptionDurationDays} days!`
           : `Your shop "${shop.name}" was rejected.${input.rejectionReason ? ` Reason: ${input.rejectionReason}` : ''}`,
         data: { shopId: shop.id },
       });

@@ -23,7 +23,7 @@ import {
 const uuidRegex =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const listingInclude = {
+export const listingInclude = {
   seller: {
     select: {
       id: true,
@@ -125,7 +125,7 @@ export interface ListingDto {
   isFavorited: boolean;
 }
 
-function toListingDto(
+export function toListingDto(
   listing: ListingWithRelations,
   favoritedIds?: Set<string>,
 ): ListingDto {

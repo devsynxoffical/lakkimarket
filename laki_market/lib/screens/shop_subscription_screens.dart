@@ -290,9 +290,11 @@ class ShopSubscriptionDetailsScreen extends StatelessWidget {
                 ),
                 _DetailRow(
                   label: 'Product Ads',
-                  value: shop.isSubscriptionActive
-                      ? 'Unlimited (Active)'
-                      : 'Inactive until approved',
+                  value: !shop.isSubscriptionActive
+                      ? 'Not active'
+                      : shop.isOnFreePlan
+                          ? '${state.effectiveFreeShopProductsLimit} free products'
+                          : 'Unlimited (Active)',
                 ),
                 _DetailRow(
                   label: 'Started On',
@@ -304,9 +306,11 @@ class ShopSubscriptionDetailsScreen extends StatelessWidget {
                 ),
                 _DetailRow(
                   label: 'Days Remaining',
-                  value: shop.isSubscriptionActive
-                      ? '${shop.daysRemaining} day(s)'
-                      : '0 days',
+                  value: shop.isOnFreePlan
+                      ? 'No end date'
+                      : shop.isSubscriptionActive
+                          ? '${shop.daysRemaining} day(s)'
+                          : '0 days',
                 ),
                 if (shop.isTemporarilyDeactivated) ...[
                   const SizedBox(height: 8),
@@ -426,7 +430,7 @@ class _RenewShopSubscriptionScreenState
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final txId = _txIdCtrl.text.trim();
     final receipt = (_receiptPath ?? '').trim();
@@ -456,11 +460,12 @@ class _RenewShopSubscriptionScreenState
     if (shop == null) return;
 
     setState(() => _submitting = true);
-    final res = state.renewShopSubscription(
+    final res = await state.renewShopSubscription(
       shopId: shop.id,
       referenceCode: txId,
       receiptPath: receipt,
     );
+    if (!mounted) return;
     setState(() => _submitting = false);
 
     if (!res.success) {
@@ -469,7 +474,7 @@ class _RenewShopSubscriptionScreenState
           'Duplicate reference or receipt. Please submit a unique payment.',
         'renewal_already_pending' =>
           'A renewal request is already pending admin verification.',
-        _ => 'Unable to submit renewal receipt.',
+        _ => res.messageOr('Unable to submit renewal receipt.'),
       };
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       return;

@@ -1,5 +1,6 @@
 import { ListingCondition, ShopApprovalStatus } from '@prisma/client';
 import { z } from 'zod';
+import { listingAttributeInputSchema } from '../listings/listing.validation';
 
 export const createShopSchema = z.object({
   name: z.string().trim().min(3).max(100),
@@ -21,11 +22,15 @@ export const applyShopSchema = createShopSchema.extend({
   receiptHash: z.string().trim().min(8).max(128).optional(),
 });
 
-export const renewShopSubscriptionSchema = z.object({
-  referenceCode: z.string().trim().min(3).max(120),
-  proofUrl: z.string().trim().url().max(500),
-  receiptHash: z.string().trim().min(8).max(128).optional(),
-});
+export const renewShopSubscriptionSchema = z
+  .object({
+    referenceCode: z.string().trim().min(3).max(120).optional(),
+    proofUrl: z.string().trim().url().max(500).optional(),
+    receiptHash: z.string().trim().min(8).max(128).optional(),
+  })
+  .refine((data) => data.referenceCode || data.proofUrl, {
+    message: 'Provide either a Transaction ID or a payment screenshot.',
+  });
 
 export const updateShopSchema = createShopSchema.partial();
 
@@ -41,6 +46,7 @@ export const createShopProductSchema = z.object({
   area: z.string().trim().min(2).max(120),
   brand: z.string().trim().max(80).optional(),
   contactPhone: z.string().trim().max(25).optional(),
+  attributes: z.array(listingAttributeInputSchema).max(25).optional(),
 });
 
 export const updateShopProductSchema = createShopProductSchema.partial();

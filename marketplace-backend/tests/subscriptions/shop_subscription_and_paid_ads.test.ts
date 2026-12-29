@@ -16,6 +16,7 @@ import { AdminService } from '../../src/modules/admin/admin.service';
 import { ListingService } from '../../src/modules/listings/listing.service';
 import { PaymentService } from '../../src/modules/payments/payment.service';
 import { ShopService } from '../../src/modules/shops/shop.service';
+import { renewShopSubscriptionSchema } from '../../src/modules/shops/shop.validation';
 
 const USER_1 = '11111111-1111-4111-8111-111111111111';
 const ADMIN_1 = '22222222-2222-4222-8222-222222222222';
@@ -109,8 +110,10 @@ function createInMemoryPrismaMock() {
         return null;
       },
       findMany: async ({ where }: any) => {
-        const now = new Date();
-        return Array.from(shops.values()).filter((s) => {
+        const matches = (s: any, where: any): boolean => {
+          if (where?.AND && !where.AND.every((w: any) => matches(s, w))) return false;
+          if (where?.OR && !where.OR.some((w: any) => matches(s, w))) return false;
+          if (where?.subscriptionExpiresAt === null && s.subscriptionExpiresAt !== null) return false;
           if (where?.approvalStatus && s.approvalStatus !== where.approvalStatus) return false;
           if (where?.subscriptionStatus && s.subscriptionStatus !== where.subscriptionStatus) return false;
           if (
@@ -128,7 +131,8 @@ function createInMemoryPrismaMock() {
             return false;
           }
           return true;
-        });
+        };
+        return Array.from(shops.values()).filter((s) => matches(s, where));
       },
       create: async ({ data }: any) => {
         const id = nextUuid();
@@ -159,6 +163,8 @@ function createInMemoryPrismaMock() {
       },
     },
     shopSubscription: {
+      count: async ({ where }: any) =>
+        Array.from(subscriptions.values()).filter((s) => s.shopId === where.shopId).length,
       findFirst: async ({ where }: any) => {
         const matches = Array.from(subscriptions.values())
           .filter((sub) => {
@@ -661,4 +667,34 @@ test('Shop owner identity verification: private storage, pending, rejection, res
   );
   assert.equal(approvedShop.verificationStatus, ShopVerificationStatus.VERIFIED);
   assert.equal(approvedShop.isVerified, true);
+});
+
+test('Free shop: hidden until approved, no end date, renewal needs only one proof', async () => {
+  const { prisma } = createInMemoryPrismaMock();
+  const shopService = new ShopService(prisma);
+  const shop = await shopService.applyForShop(USER_1, {
+    name: 'Free Shop',
+    category: 'Electronics',
+    city: 'Lakki Marwat',
+    description: 'Starts on the free plan.',
+    contactPhone: '03001234567',
+  });
+  assert.equal(shop.approvalStatus, ShopApprovalStatus.PENDING);
+  assert.equal((await shopService.listPublicShops({})).shops.length, 0);
+
+  const approved = await shopService.reviewShop(shop.id, {
+    approvalStatus: ShopApprovalStatus.APPROVED,
+  });
+  assert.equal(approved.subscriptionExpiresAt, null);
+  assert.equal((await shopService.listPublicShops({})).shops.length, 1);
+
+  assert.equal(renewShopSubscriptionSchema.safeParse({}).success, false);
+  assert.equal(
+    renewShopSubscriptionSchema.safeParse({ referenceCode: 'TXN-1' }).success,
+    true,
+  );
+  assert.equal(
+    renewShopSubscriptionSchema.safeParse({ proofUrl: 'https://cdn.example.com/r.jpg' }).success,
+    true,
+  );
 });

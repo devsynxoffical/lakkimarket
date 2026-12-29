@@ -262,7 +262,7 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
             clearVideo: _videoPath == null,
             attributes: attributes,
           )
-        : state.createShopProduct(
+        : await state.createShopProduct(
             shopId: widget.shop.id,
             title: _nameCtrl.text,
             pricePkr: price,
@@ -284,7 +284,13 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
 
     if (!res.success) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save shop product.')),
+        SnackBar(
+          content: Text(
+            res.errorKey == 'shop_subscription_inactive'
+                ? 'Your shop is not active yet. Check its status in My Shop.'
+                : res.messageOr('Could not save shop product.'),
+          ),
+        ),
       );
       return;
     }
@@ -293,7 +299,7 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
       SnackBar(
         content: Text(
           res.mediaUploadFailed
-              ? 'Product updated, but some photo or video changes were not saved. Please edit it and try again.'
+              ? 'Product saved, but some photo or video changes were not saved. Please edit it and try again.'
               : _isEdit
                   ? 'Shop product updated.'
                   : 'Product added to your shop.',
@@ -538,7 +544,7 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
                       hintText: 'e.g. Lakki Marwat',
                     ),
                     validator: (v) =>
-                        (v == null || v.trim().isEmpty) ? 'Required' : null,
+                        (v == null || v.trim().length < 2) ? 'Required' : null,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -550,7 +556,7 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
                       hintText: 'e.g. Main Bazar',
                     ),
                     validator: (v) =>
-                        (v == null || v.trim().isEmpty) ? 'Required' : null,
+                        (v == null || v.trim().length < 2) ? 'Required' : null,
                   ),
                 ),
               ],

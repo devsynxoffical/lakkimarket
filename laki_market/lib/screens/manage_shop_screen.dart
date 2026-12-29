@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../models/marketplace_models.dart';
 import '../models/shop_models.dart';
+import '../services/backend_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/main_widgets.dart';
@@ -23,6 +25,51 @@ class ManageShopScreen extends StatelessWidget {
       ShopApprovalStatus.rejected => 'Rejected',
       ShopApprovalStatus.pending => 'Pending Approval',
     };
+  }
+
+  String _planText(
+    ShopModel shop,
+    List<ListingItem> products,
+    AppState state,
+  ) {
+    if (shop.approvalStatus == ShopApprovalStatus.rejected) {
+      final reason = shop.rejectionReason?.trim() ?? '';
+      return reason.isEmpty
+          ? 'Not approved. Edit your shop to send it again.'
+          : 'Not approved: $reason';
+    }
+    if (shop.approvalStatus == ShopApprovalStatus.pending) {
+      return 'Waiting for admin approval. Buyers cannot see your shop yet.';
+    }
+    if (shop.isOnFreePlan) {
+      final used = products.where((p) => p.isShopOnly).length;
+      return 'Free Plan • $used of ${state.effectiveFreeShopProductsLimit} products used';
+    }
+    if (shop.isSubscriptionActive) {
+      return 'Active Plan • ${shop.daysRemaining} day(s) left • Unlimited Ads';
+    }
+    final hasPendingPayment = shop.subscriptionHistory
+        .any((s) => s.status == ShopSubscriptionStatus.pending);
+    if (hasPendingPayment) return 'Payment waiting for admin approval';
+    return 'Subscription needed: pay PKR ${AppState.shopSubscriptionFeePkr} to show your shop again';
+  }
+
+  Future<void> _run(
+    BuildContext context,
+    Future<BackendActionResult> action,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final res = await action;
+    if (res.success) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          res.errorKey == 'shop_subscription_inactive'
+              ? 'Your shop is not active yet.'
+              : res.messageOr('Something went wrong. Please try again.'),
+        ),
+      ),
+    );
   }
 
   Color _statusColor(ShopApprovalStatus status) {
@@ -95,9 +142,12 @@ class ManageShopScreen extends StatelessWidget {
                           subtitle: Text(item.formattedPrice),
                           trailing: TextButton(
                             onPressed: () {
-                              state.linkListingToShop(
-                                shopId: shop.id,
-                                listingId: item.id,
+                              _run(
+                                context,
+                                state.linkListingToShop(
+                                  shopId: shop.id,
+                                  listingId: item.id,
+                                ),
                               );
                               Navigator.of(sheetCtx).pop();
                             },
@@ -279,11 +329,7 @@ class ManageShopScreen extends StatelessWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          shop.isSubscriptionActive
-                              ? 'Active Plan • ${shop.daysRemaining} day(s) left • Unlimited Ads'
-                              : shop.isTemporarilyDeactivated
-                                  ? 'Subscription Expired — Renew (PKR 300) to restore visibility'
-                                  : 'PKR 300 / 30 days subscription pending admin approval',
+                          _planText(shop, products, state),
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -402,10 +448,8 @@ class ManageShopScreen extends StatelessWidget {
                 onPressed: () {
                   if (!shop.isSubscriptionActive) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Active PKR 300 shop subscription required to add shop products.',
-                        ),
+                      SnackBar(
+                        content: Text(_planText(shop, products, state)),
                       ),
                     );
                     return;
@@ -512,9 +556,12 @@ class ManageShopScreen extends StatelessWidget {
                                       color: AppColors.accentRed,
                                     ),
                                     onPressed: () {
-                                      state.deleteShopProduct(
-                                        shopId: shop.id,
-                                        productId: item.id,
+                                      _run(
+                                        context,
+                                        state.deleteShopProduct(
+                                          shopId: shop.id,
+                                          productId: item.id,
+                                        ),
                                       );
                                     },
                                   ),
@@ -524,9 +571,12 @@ class ManageShopScreen extends StatelessWidget {
                                 tooltip: 'Remove from shop',
                                 icon: const Icon(Icons.link_off, size: 19),
                                 onPressed: () {
-                                  state.unlinkListingFromShop(
-                                    shopId: shop.id,
-                                    listingId: item.id,
+                                  _run(
+                                    context,
+                                    state.unlinkListingFromShop(
+                                      shopId: shop.id,
+                                      listingId: item.id,
+                                    ),
                                   );
                                 },
                               ),

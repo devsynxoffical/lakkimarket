@@ -11,10 +11,23 @@ import 'listing_details_screen.dart';
 import 'sign_in_screen.dart';
 
 /// Clean, product-focused Shop Profile screen.
-class ShopProfileScreen extends StatelessWidget {
+class ShopProfileScreen extends StatefulWidget {
   const ShopProfileScreen({super.key, required this.shopId});
 
   final String shopId;
+
+  @override
+  State<ShopProfileScreen> createState() => _ShopProfileScreenState();
+}
+
+class _ShopProfileScreenState extends State<ShopProfileScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) AppScope.of(context).loadShop(widget.shopId);
+    });
+  }
 
   Future<void> _showWriteReviewSheet(
     BuildContext context,
@@ -337,7 +350,7 @@ class ShopProfileScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final l10n = AppLocalizations.of(context);
-    final shop = state.shopById(shopId);
+    final shop = state.shopById(widget.shopId);
 
     if (shop == null) {
       return Scaffold(

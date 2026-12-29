@@ -45,6 +45,12 @@ test('Shop-Only Visibility: public & my-listings queries enforce MARKETPLACE and
           district: 'Lakki Marwat',
           area: 'Main Bazar',
           images: [],
+          attributes: [],
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          seller: { id: ownerId, name: 'Owner', phone: null, createdAt: new Date() },
+          category: { id: categoryId, name: 'Watches', slug: 'watches' },
+          subcategory: null,
         };
       },
       findFirst: async () => ({

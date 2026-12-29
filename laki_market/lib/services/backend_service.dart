@@ -65,6 +65,12 @@ class BackendActionResult {
   final bool success;
   final String? errorKey;
 
+  /// The server's explanation, or [fallback] when there is only a code.
+  String messageOr(String fallback) {
+    final key = errorKey ?? '';
+    return key.contains(' ') ? key : fallback;
+  }
+
   /// The action succeeded, but some photos or video did not reach the server.
   final bool mediaUploadFailed;
 }

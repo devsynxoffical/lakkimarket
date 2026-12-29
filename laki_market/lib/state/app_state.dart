@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 import 'package:flutter/material.dart';
 
 import '../config/backend_config.dart';
@@ -430,7 +431,7 @@ class AppState extends ChangeNotifier {
         _api.get('/api/v1/banners'),
         _api.get('/api/v1/locations/provinces'),
         _api.get('/api/v1/listings?limit=50'),
-        _api.get('/api/v1/shops?limit=50'),
+        _api.get('/api/v1/shops'),
         if (_isLoggedIn) _api.get('/api/v1/listings/my?limit=50'),
         if (_isLoggedIn && _backendUserId == null) _api.get('/api/v1/users/me'),
       ]);
@@ -476,34 +477,8 @@ class AppState extends ChangeNotifier {
         _mergeMyListings(results[5]);
       }
 
-      final shopsRes = results[4];
-      if (shopsRes.ok && shopsRes.data is Map<String, dynamic>) {
-        final shopMap = shopsRes.data as Map<String, dynamic>;
-        final rawShops = shopMap['shops'] as List<dynamic>? ?? const [];
-        final remoteShops = rawShops
-            .whereType<Map<String, dynamic>>()
-            .map(_shopFromBackendJson)
-            .toList();
-        if (remoteShops.isNotEmpty) {
-          final remoteShopIds = remoteShops.map((e) => e.id).toSet();
-          _shops = [
-            ...remoteShops,
-            ..._shops.where((e) => !remoteShopIds.contains(e.id)),
-          ];
-        }
-        final rawProducts = shopMap['products'] as List<dynamic>? ?? const [];
-        final remoteProducts = rawProducts
-            .whereType<Map<String, dynamic>>()
-            .map(_listingFromBackendJson)
-            .toList();
-        if (remoteProducts.isNotEmpty) {
-          final remoteProdIds = remoteProducts.map((e) => e.id).toSet();
-          _listings = [
-            ...remoteProducts,
-            ..._listings.where((e) => !remoteProdIds.contains(e.id)),
-          ];
-        }
-      }
+      _mergePublicShops(results[4]);
+      if (_isLoggedIn) await _loadMyShop();
 
       if (_isLoggedIn) {
         final notifRes = await _api.get('/api/v1/notifications');
@@ -559,12 +534,15 @@ class AppState extends ChangeNotifier {
     try {
       final results = await Future.wait([
         _api.get('/api/v1/listings?limit=50'),
+        _api.get('/api/v1/shops'),
         if (_isLoggedIn) _api.get('/api/v1/listings/my?limit=50'),
       ]);
       var changed = _mergeRemoteListings(results[0]);
-      if (_isLoggedIn && results.length > 1) {
-        changed = _mergeMyListings(results[1]) || changed;
+      changed = _mergePublicShops(results[1]) || changed;
+      if (_isLoggedIn && results.length > 2) {
+        changed = _mergeMyListings(results[2]) || changed;
       }
+      if (_isLoggedIn) changed = await _loadMyShop() || changed;
       if (changed) notifyListeners();
     } catch (_) {
       // Keep the current feed if offline.
@@ -612,6 +590,351 @@ class AppState extends ChangeNotifier {
       for (final e in _listings)
         e.ownerId == id ? e.copyWith(ownerId: _userId) : e,
     ];
+    _shops = [
+      for (final s in _shops)
+        s.ownerId == id ? s.copyWith(ownerId: _userId) : s,
+    ];
+  }
+
+  // ---------------------------------------------------------------------------
+  // Shops on the server
+  // ---------------------------------------------------------------------------
+
+  /// The server sends at most this many shop products with the shop list.
+  static const int _maxListedShopProducts = 100;
+
+  /// Shops and products saved only on this phone that the server refused.
+  /// They are not sent again until the seller changes them or restarts.
+  final Set<String> _refusedUnsentIds = <String>{};
+  final Set<String> _sendingProductIds = <String>{};
+  bool _isSendingShop = false;
+
+  static bool _isOnServer(String id) => _serverIdPattern.hasMatch(id);
+
+  bool _mergePublicShops(ApiResponse res) {
+    if (!res.ok || res.data is! Map<String, dynamic>) return false;
+    final data = res.data as Map<String, dynamic>;
+    final shops = (data['shops'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(_shopFromBackendJson)
+        .toList();
+    final products = (data['products'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(_listingFromBackendJson)
+        .toList();
+    final shopIds = shops.map((e) => e.id).toSet();
+    final mine = myShop;
+    _shops = [
+      ...shops,
+      // Not public while it waits for approval or a renewal.
+      if (mine != null && !shopIds.contains(mine.id)) mine,
+    ];
+    final productIds = products.map((e) => e.id).toSet();
+    final isWholeList = products.length < _maxListedShopProducts;
+    _listings = [
+      ...products,
+      ..._listings.where(
+        (e) =>
+            !productIds.contains(e.id) &&
+            (!isWholeList ||
+                !e.isShopOnly ||
+                !_isOnServer(e.id) ||
+                e.shopId == mine?.id),
+      ),
+    ];
+    return true;
+  }
+
+  /// Loads one shop with all its products, linked ads and follower count.
+  Future<void> loadShop(String shopId) async {
+    if (!BackendConfig.isApiEnabled || !_isOnServer(shopId)) return;
+    if (_mergeShopProfile(await _api.get('/api/v1/shops/$shopId'))) {
+      notifyListeners();
+    }
+  }
+
+  bool _mergeShopProfile(ApiResponse res) {
+    if (!res.ok || res.data is! Map<String, dynamic>) return false;
+    final data = res.data as Map<String, dynamic>;
+    final shopJson = data['shop'];
+    if (shopJson is! Map<String, dynamic>) return false;
+    final items = (data['products'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(_listingFromBackendJson)
+        .toList();
+    final shop = _shopFromBackendJson(shopJson).copyWith(
+      linkedListingIds: [
+        for (final e in items)
+          if (!e.isShopOnly) e.id,
+      ],
+    );
+    _putShop(shop);
+    final ids = items.map((e) => e.id).toSet();
+    _listings = [
+      ...items,
+      ..._listings.where(
+        (e) =>
+            !ids.contains(e.id) &&
+            !(e.isShopOnly && e.shopId == shop.id && _isOnServer(e.id)),
+      ),
+    ];
+    _shopFollowerCounts[shop.id] =
+        (data['followersCount'] as num?)?.toInt() ?? 0;
+    if (data['isFollowing'] == true) {
+      _followedShopIds.add(shop.id);
+    } else {
+      _followedShopIds.remove(shop.id);
+    }
+    return true;
+  }
+
+  void _putShop(ShopModel shop) {
+    _shops = _shops.any((s) => s.id == shop.id)
+        ? [for (final s in _shops) s.id == shop.id ? shop : s]
+        : [shop, ..._shops];
+    unawaited(_backend.saveShops(_shops));
+  }
+
+  /// Loads the signed-in user's own shop, whatever its status.
+  Future<bool> _loadMyShop() async {
+    final userId = _userId;
+    final res = await _api.get('/api/v1/shops/me');
+    if (!_isLoggedIn || _userId != userId) return false;
+    if (res.statusCode == 404) {
+      final local = myShop;
+      if (local == null) return false;
+      if (_isOnServer(local.id)) {
+        _shops = _shops.where((s) => s.id != local.id).toList();
+        unawaited(_backend.saveShops(_shops));
+        return true;
+      }
+      if (!_refusedUnsentIds.contains(local.id)) await _sendUnsentShop(local);
+      return true;
+    }
+    if (!res.ok || res.data is! Map<String, dynamic>) return false;
+    final data = res.data as Map<String, dynamic>;
+    await _adoptMyShop(data['shop'] as Map<String, dynamic>? ?? data);
+    return true;
+  }
+
+  /// Makes the server's copy the user's shop. It replaces a copy that was
+  /// saved only on this phone and takes over that copy's products.
+  Future<void> _adoptMyShop(Map<String, dynamic> json) async {
+    final userId = _userId;
+    _setBackendUserId((json['ownerId'] as String?) ?? '');
+    final shop = _shopFromBackendJson(json);
+    final oldIds = _shops
+        .where((s) => s.ownerId == _userId && s.id != shop.id)
+        .map((s) => s.id)
+        .toSet();
+    if (oldIds.isNotEmpty) {
+      _shops = _shops.where((s) => !oldIds.contains(s.id)).toList();
+      _listings = [
+        for (final e in _listings)
+          oldIds.contains(e.shopId) ? e.copyWith(shopId: shop.id) : e,
+      ];
+      _persistCustomListings();
+    }
+    _putShop(shop);
+    final results = await Future.wait([
+      _api.get('/api/v1/shops/${shop.id}'),
+      _api.get('/api/v1/shops/me/subscription-history'),
+    ]);
+    if (!_isLoggedIn || _userId != userId) return;
+    _mergeShopProfile(results[0]);
+    final history = results[1].data;
+    if (results[1].ok && history is Map<String, dynamic>) {
+      _putShop(
+        (shopById(shop.id) ?? shop).copyWith(
+          subscriptionHistory: [
+            for (final e in (history['subscriptions'] as List<dynamic>? ??
+                    const [])
+                .whereType<Map<String, dynamic>>())
+              _subscriptionFromBackendJson(e),
+          ],
+        ),
+      );
+    }
+    await _sendUnsentProducts(shop.id);
+  }
+
+  /// Sends a new shop with its receipt and photos to the server.
+  Future<({Map<String, dynamic>? shop, bool photosFailed, ApiResponse res})>
+      _sendShop(ShopModel draft) async {
+    final reference = draft.paymentReferenceCode?.trim() ?? '';
+    final receipt = draft.paymentReceiptPath?.trim() ?? '';
+    final proofUrl = await _uploadPaymentProofIfLocal(receipt);
+    if (receipt.isNotEmpty && proofUrl == null) {
+      return (
+        shop: null,
+        photosFailed: false,
+        res: const ApiResponse(
+          ok: false,
+          statusCode: 0,
+          message: 'Could not upload your payment screenshot. Please try again.',
+        ),
+      );
+    }
+    final res = await _api.post(
+      '/api/v1/shops',
+      body: {
+        ..._shopFields(draft),
+        if (reference.isNotEmpty) 'referenceCode': reference,
+        if (proofUrl != null) 'proofUrl': proofUrl,
+      },
+    );
+    final data = res.data;
+    if (!res.ok || data is! Map<String, dynamic>) {
+      return (shop: null, photosFailed: false, res: res);
+    }
+    final photos = await _uploadShopPhotos(draft);
+    return (
+      shop: photos.shop ?? data['shop'] as Map<String, dynamic>? ?? data,
+      photosFailed: photos.failed,
+      res: res,
+    );
+  }
+
+  static Map<String, dynamic> _shopFields(ShopModel shop) => {
+        'name': shop.name,
+        'category': shop.category,
+        'city': shop.city,
+        'address': shop.address ?? '',
+        'description': shop.description,
+        'contactPhone': shop.contactNumber,
+      };
+
+  /// Uploads the logo and cover if they are new files from this phone.
+  Future<({Map<String, dynamic>? shop, bool failed})> _uploadShopPhotos(
+    ShopModel shop,
+  ) async {
+    Map<String, dynamic>? latest;
+    var failed = false;
+    for (final (kind, path) in [
+      ('logo', shop.logoImage),
+      ('cover', shop.coverImage),
+    ]) {
+      if (!_isLocalFile(path)) continue;
+      final res = await _api.uploadFiles(
+        '/api/v1/shops/me/$kind',
+        fieldName: 'photo',
+        filePaths: [path],
+      );
+      final data = res.data;
+      if (res.ok &&
+          data is Map<String, dynamic> &&
+          data['shop'] is Map<String, dynamic>) {
+        latest = data['shop'] as Map<String, dynamic>;
+      } else {
+        failed = true;
+      }
+    }
+    return (shop: latest, failed: failed);
+  }
+
+  /// Sends a shop that an older version of the app saved only on this phone.
+  Future<BackendActionResult> _sendUnsentShop(ShopModel shop) async {
+    if (_isSendingShop) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'Your shop is still being sent. Please wait a moment.',
+      );
+    }
+    _isSendingShop = true;
+    try {
+      final sent = await _sendShop(shop);
+      if (sent.shop != null) {
+        await _adoptMyShop(sent.shop!);
+        return BackendActionResult(
+          success: true,
+          mediaUploadFailed: sent.photosFailed,
+        );
+      }
+      final error = sent.res.message ?? 'Please check your shop details.';
+      if (sent.res.statusCode != 0) {
+        _refusedUnsentIds.add(shop.id);
+        _addUnsentNotification(shop.id, shop.name, error);
+      }
+      return BackendActionResult(success: false, errorKey: error);
+    } finally {
+      _isSendingShop = false;
+    }
+  }
+
+  Future<void> _sendUnsentProducts(String shopId) async {
+    if (shopById(shopId)?.isSubscriptionActive != true) return;
+    final unsent = _listings
+        .where(
+          (e) =>
+              e.isShopOnly &&
+              e.shopId == shopId &&
+              !_isOnServer(e.id) &&
+              !_refusedUnsentIds.contains(e.id),
+        )
+        .toList();
+    for (final item in unsent) {
+      if (!_sendingProductIds.add(item.id)) continue;
+      try {
+        final error =
+            await _syncListingAndMediaToBackend(item, isShopProduct: true);
+        if (error != null) {
+          _refusedUnsentIds.add(item.id);
+          _addUnsentNotification(item.id, item.title, error);
+        }
+      } finally {
+        _sendingProductIds.remove(item.id);
+      }
+    }
+  }
+
+  void _addUnsentNotification(String id, String name, String reason) {
+    _notifications = [
+      AppNotification(
+        id: 'n_unsent_$id',
+        title: 'Not published yet',
+        body: '"$name" is only on this phone, so buyers cannot see it. $reason',
+        time: 'Just now',
+        kind: NotificationKind.rejected,
+        isUnread: true,
+      ),
+      ..._notifications.where((n) => n.id != 'n_unsent_$id'),
+    ];
+  }
+
+  static ShopSubscriptionStatus _subscriptionStatusFrom(dynamic raw) =>
+      switch (raw is String ? raw.toUpperCase() : null) {
+        'PENDING' => ShopSubscriptionStatus.pending,
+        'EXPIRED' => ShopSubscriptionStatus.expired,
+        'SUSPENDED' => ShopSubscriptionStatus.suspended,
+        'REJECTED' => ShopSubscriptionStatus.rejected,
+        _ => ShopSubscriptionStatus.active,
+      };
+
+  static int? _millisFrom(dynamic raw) =>
+      raw is String ? DateTime.tryParse(raw)?.millisecondsSinceEpoch : null;
+
+  static ShopSubscriptionRecord _subscriptionFromBackendJson(
+    Map<String, dynamic> j,
+  ) {
+    final payment = (j['payments'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .firstOrNull;
+    return ShopSubscriptionRecord(
+      id: (j['id'] as String?) ?? '',
+      shopId: (j['shopId'] as String?) ?? '',
+      amountPkr:
+          num.tryParse('${j['amount']}')?.toInt() ?? shopSubscriptionFeePkr,
+      durationDays: (j['durationDays'] as num?)?.toInt() ??
+          shopSubscriptionDurationDays,
+      status: _subscriptionStatusFrom(j['status']),
+      isRenewal: j['isRenewal'] == true,
+      startsAtMs: _millisFrom(j['startsAt']),
+      expiresAtMs: _millisFrom(j['expiresAt']),
+      referenceCode: (payment?['referenceCode'] as String?) ?? '',
+      receiptPath: (payment?['proofUrl'] as String?) ?? '',
+      createdAtMs: _millisFrom(j['createdAt']) ?? 0,
+      rejectionReason: j['rejectedReason'] as String?,
+    );
   }
 
   bool _mergeMyListings(ApiResponse res) {
@@ -952,6 +1275,7 @@ class AppState extends ChangeNotifier {
     _guestScrollPromptShown = false;
     // The next account on this phone must not see this account's chats.
     _chats = [];
+    _followedShopIds.clear();
     _backendUserId = null;
     // Needs the account's sign-in, so it has to run before signing out.
     await _unregisterFromPush();
@@ -1623,7 +1947,7 @@ class AppState extends ChangeNotifier {
             'descriptionUr': item.descriptionUr,
           if (!isShopProduct && item.videoDurationSeconds != null)
             'videoDurationSeconds': item.videoDurationSeconds,
-          if (!isShopProduct && item.attributes.isNotEmpty)
+          if (item.attributes.isNotEmpty)
             'attributes': _backendAttributes(item.attributes),
         },
       );
@@ -2111,19 +2435,24 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  Future<void> _submitShopRenewalRemote({
+  /// Returns an error message, or null once the server has the payment.
+  Future<String?> _submitShopRenewalRemote({
     required String referenceCode,
     required String receiptPath,
   }) async {
     final proofUrl = await _uploadPaymentProofIfLocal(receiptPath);
-    await _api.post(
+    if (receiptPath.trim().isNotEmpty && proofUrl == null) {
+      return 'Could not upload your payment screenshot. Please try again.';
+    }
+    final res = await _api.post(
       '/api/v1/shops/me/renew',
       body: {
-        if (referenceCode.trim().isNotEmpty)
+        if (referenceCode.trim().length >= 3)
           'referenceCode': referenceCode.trim(),
-        if (proofUrl != null && proofUrl.isNotEmpty) 'proofUrl': proofUrl,
+        if (proofUrl != null) 'proofUrl': proofUrl,
       },
     );
+    return res.ok ? null : res.message ?? 'Could not submit your payment.';
   }
 
   BackendActionResult submitAdPaymentReceipt({
@@ -2987,11 +3316,7 @@ class AppState extends ChangeNotifier {
               (j['sellerId'] as String?) == _backendUserId)
           ? _userId
           : (j['sellerId'] as String?) ?? '',
-      // Needed for newest-first sorting. Left unset for shop products, whose
-      // local copies already count toward the daily shop post limit.
-      createdAtMs: visStr == 'SHOP_ONLY'
-          ? 0
-          : DateTime.tryParse(createdStr)?.millisecondsSinceEpoch ?? 0,
+      createdAtMs: _millisFrom(createdStr) ?? 0,
       isFeatured: j['isFeatured'] == true,
       isNegotiable: j['isNegotiable'] == true,
       condition: switch (j['condition']) {
@@ -3030,54 +3355,48 @@ class AppState extends ChangeNotifier {
   }
 
   ShopModel _shopFromBackendJson(Map<String, dynamic> j) {
-    final owner = j['owner'] as Map<String, dynamic>? ?? const {};
-    final approvalStr = ((j['approvalStatus'] as String?) ?? 'APPROVED').toUpperCase();
-    final subStr = ((j['subscriptionStatus'] as String?) ?? 'ACTIVE').toUpperCase();
-    final verStr = ((j['verificationStatus'] as String?) ?? 'NOT_SUBMITTED').toUpperCase();
-    final createdMs =
-        DateTime.tryParse((j['createdAt'] as String?) ?? '')?.millisecondsSinceEpoch ??
-            DateTime.now().millisecondsSinceEpoch;
-    final subStartMs =
-        DateTime.tryParse((j['subscriptionStartsAt'] as String?) ?? '')
-            ?.millisecondsSinceEpoch;
-    final subExpMs =
-        DateTime.tryParse((j['subscriptionExpiresAt'] as String?) ?? '')
-            ?.millisecondsSinceEpoch;
-
+    final id = (j['id'] as String?) ?? '';
+    final ownerId = (j['ownerId'] as String?) ?? '';
+    final isMine = _backendUserId != null && ownerId == _backendUserId;
+    // The shop's own fields do not include these; keep what is loaded.
+    final known = shopById(id);
     return ShopModel(
-      id: (j['id'] as String?) ?? '',
-      ownerId: (j['ownerId'] as String?) ?? '',
-      ownerName: (owner['name'] as String?) ?? 'Shop Owner',
+      id: id,
+      ownerId: isMine ? _userId : ownerId,
+      ownerName: isMine
+          ? _userName
+          : ((j['owner'] as Map<String, dynamic>?)?['name'] as String?) ??
+              (j['name'] as String?) ??
+              'Shop Owner',
       name: (j['name'] as String?) ?? '',
-      category: (j['category'] as String?) ?? 'General',
-      city: (j['city'] as String?) ?? 'Lakki Marwat',
+      category: (j['category'] as String?) ?? 'Other',
+      city: (j['city'] as String?) ?? '',
       address: j['address'] as String?,
       description: (j['description'] as String?) ?? '',
-      contactNumber: (j['contactNumber'] as String?) ?? '',
+      contactNumber: (j['contactPhone'] as String?) ?? '',
       logoImage: (j['logoUrl'] as String?) ?? '',
       coverImage: (j['coverUrl'] as String?) ?? '',
-      approvalStatus: switch (approvalStr) {
-        'PENDING' => ShopApprovalStatus.pending,
+      linkedListingIds: known?.linkedListingIds ?? const [],
+      subscriptionHistory: known?.subscriptionHistory ?? const [],
+      approvalStatus: switch (j['approvalStatus']) {
+        'APPROVED' => ShopApprovalStatus.approved,
         'REJECTED' => ShopApprovalStatus.rejected,
-        _ => ShopApprovalStatus.approved,
+        _ => ShopApprovalStatus.pending,
       },
-      subscriptionStatus: switch (subStr) {
-        'PENDING' => ShopSubscriptionStatus.pending,
-        'EXPIRED' => ShopSubscriptionStatus.expired,
-        'SUSPENDED' => ShopSubscriptionStatus.suspended,
-        'REJECTED' => ShopSubscriptionStatus.rejected,
-        _ => ShopSubscriptionStatus.active,
-      },
-      subscriptionStartedAtMs: subStartMs,
-      subscriptionExpiresAtMs: subExpMs,
+      rejectionReason: j['rejectionReason'] as String?,
+      subscriptionStatus: _subscriptionStatusFrom(j['subscriptionStatus']),
+      subscriptionStartedAtMs: _millisFrom(j['subscriptionStartedAt']),
+      subscriptionExpiresAtMs: _millisFrom(j['subscriptionExpiresAt']),
+      isTemporarilyDeactivated: j['isTemporarilyDeactivated'] == true,
       isVerified: j['isVerified'] == true,
-      verificationStatus: switch (verStr) {
+      verificationStatus: switch (j['verificationStatus']) {
         'PENDING' => ShopVerificationStatus.pending,
         'VERIFIED' => ShopVerificationStatus.verified,
         'REJECTED' => ShopVerificationStatus.rejected,
         _ => ShopVerificationStatus.notSubmitted,
       },
-      createdAtMs: createdMs,
+      verificationRejectionReason: j['verificationRejectionReason'] as String?,
+      createdAtMs: _millisFrom(j['createdAt']) ?? 0,
     );
   }
 
@@ -3234,7 +3553,7 @@ class AppState extends ChangeNotifier {
         .toList();
   }
 
-  BackendActionResult createShop({
+  Future<BackendActionResult> createShop({
     required String name,
     required String category,
     required String city,
@@ -3245,7 +3564,7 @@ class AppState extends ChangeNotifier {
     String coverImage = '',
     String? paymentReferenceCode,
     String? paymentReceiptPath,
-  }) {
+  }) async {
     if (!_isLoggedIn) {
       return const BackendActionResult(
         success: false,
@@ -3324,26 +3643,32 @@ class AppState extends ChangeNotifier {
       paymentReceiptPath: paymentReceiptPath?.trim(),
       subscriptionHistory: subRecord != null ? [subRecord] : const [],
     );
-    _shops = [shop, ..._shops];
-    unawaited(_backend.saveShops(_shops));
     if (BackendConfig.isApiEnabled) {
-      unawaited(
-        _api.post(
-          '/api/v1/shops',
-          body: {
-            'name': shop.name,
-            'category': shop.category,
-            'city': shop.city,
-            if (shop.address != null) 'address': shop.address,
-            'description': shop.description,
-            'contactPhone': shop.contactNumber,
-            if (hasReceipt) 'referenceCode': paymentReferenceCode.trim(),
-            if (hasReceipt) 'proofUrl': paymentReceiptPath.trim(),
-          },
-        ),
+      final sent = await _sendShop(shop);
+      if (sent.shop == null) {
+        if (sent.res.statusCode == 409 && await _loadMyShop()) {
+          notifyListeners();
+          if (myShop != null) {
+            return const BackendActionResult(
+              success: false,
+              errorKey: 'already_has_shop',
+            );
+          }
+        }
+        return BackendActionResult(
+          success: false,
+          errorKey: sent.res.message ?? 'invalid_shop_fields',
+        );
+      }
+      await _adoptMyShop(sent.shop!);
+      notifyListeners();
+      return BackendActionResult(
+        success: true,
+        mediaUploadFailed: sent.photosFailed,
       );
     }
-
+    _shops = [shop, ..._shops];
+    unawaited(_backend.saveShops(_shops));
     if (hasReceipt) {
       final tx = PaymentTransactionRecord(
         id: 'pay_$nowMs',
@@ -3377,11 +3702,11 @@ class AppState extends ChangeNotifier {
     return const BackendActionResult(success: true);
   }
 
-  BackendActionResult renewShopSubscription({
+  Future<BackendActionResult> renewShopSubscription({
     required String shopId,
     String referenceCode = '',
     String receiptPath = '',
-  }) {
+  }) async {
     if (!_isLoggedIn) {
       return const BackendActionResult(
         success: false,
@@ -3438,10 +3763,20 @@ class AppState extends ChangeNotifier {
       receiptPath: receiptPath.trim(),
       createdAtMs: nowMs,
     );
-    _shops[index] = shop.copyWith(
-      subscriptionHistory: [record, ...shop.subscriptionHistory],
+    if (BackendConfig.isApiEnabled) {
+      final error = await _submitShopRenewalRemote(
+        referenceCode: referenceCode,
+        receiptPath: receiptPath,
+      );
+      if (error != null) {
+        return BackendActionResult(success: false, errorKey: error);
+      }
+    }
+    _putShop(
+      (shopById(shopId) ?? shop).copyWith(
+        subscriptionHistory: [record, ...shop.subscriptionHistory],
+      ),
     );
-    unawaited(_backend.saveShops(_shops));
 
     final tx = PaymentTransactionRecord(
       id: 'pay_ren_$nowMs',
@@ -3457,14 +3792,6 @@ class AppState extends ChangeNotifier {
     );
     _payments = [tx, ..._payments];
     unawaited(_backend.savePayments(_payments));
-    if (BackendConfig.isApiEnabled) {
-      unawaited(
-        _submitShopRenewalRemote(
-          referenceCode: referenceCode,
-          receiptPath: receiptPath,
-        ),
-      );
-    }
     _notifications = [
       AppNotification(
         id: 'n_ren_$nowMs',
@@ -3854,7 +4181,7 @@ class AppState extends ChangeNotifier {
 
   List<ShopReview> _initialShopReviews() => <ShopReview>[];
 
-  BackendActionResult updateShop({
+  Future<BackendActionResult> updateShop({
     required String shopId,
     required String name,
     required String category,
@@ -3864,7 +4191,7 @@ class AppState extends ChangeNotifier {
     required String contactNumber,
     String? logoImage,
     String? coverImage,
-  }) {
+  }) async {
     if (!_isLoggedIn) {
       return const BackendActionResult(
         success: false,
@@ -3896,25 +4223,55 @@ class AppState extends ChangeNotifier {
       );
     }
 
-    _shops[index] = existing.copyWith(
+    final edited = existing.copyWith(
       name: name.trim(),
       category: category.trim(),
       city: city.trim(),
-      address: address?.trim().isEmpty == true ? null : address?.trim(),
+      address: address?.trim() ?? existing.address,
       description: description.trim(),
       contactNumber: contactNumber.trim(),
       logoImage: logoImage ?? existing.logoImage,
       coverImage: coverImage ?? existing.coverImage,
     );
-    unawaited(_backend.saveShops(_shops));
+    if (BackendConfig.isApiEnabled) {
+      if (!_isOnServer(shopId)) {
+        _putShop(edited);
+        final result = await _sendUnsentShop(edited);
+        notifyListeners();
+        return result;
+      }
+      final res = await _api.patch(
+        '/api/v1/shops/$shopId',
+        body: _shopFields(edited),
+      );
+      final data = res.data;
+      if (!res.ok || data is! Map<String, dynamic>) {
+        return BackendActionResult(
+          success: false,
+          errorKey: res.message ?? 'Could not save your shop.',
+        );
+      }
+      final photos = await _uploadShopPhotos(edited);
+      _putShop(
+        _shopFromBackendJson(
+          photos.shop ?? data['shop'] as Map<String, dynamic>? ?? data,
+        ),
+      );
+      notifyListeners();
+      return BackendActionResult(
+        success: true,
+        mediaUploadFailed: photos.failed,
+      );
+    }
+    _putShop(edited);
     notifyListeners();
     return const BackendActionResult(success: true);
   }
 
-  BackendActionResult linkListingToShop({
+  Future<BackendActionResult> linkListingToShop({
     required String shopId,
     required String listingId,
-  }) {
+  }) async {
     if (!_isLoggedIn) {
       return const BackendActionResult(
         success: false,
@@ -3957,18 +4314,26 @@ class AppState extends ChangeNotifier {
     if (shop.linkedListingIds.contains(listingId)) {
       return const BackendActionResult(success: true);
     }
-    _shops[shopIndex] = shop.copyWith(
-      linkedListingIds: [...shop.linkedListingIds, listingId],
+    if (BackendConfig.isApiEnabled) {
+      final res = await _api.put('/api/v1/shops/$shopId/listings/$listingId');
+      if (!res.ok) {
+        return BackendActionResult(success: false, errorKey: res.message);
+      }
+    }
+    final current = shopById(shopId) ?? shop;
+    _putShop(
+      current.copyWith(
+        linkedListingIds: {...current.linkedListingIds, listingId}.toList(),
+      ),
     );
-    unawaited(_backend.saveShops(_shops));
     notifyListeners();
     return const BackendActionResult(success: true);
   }
 
-  BackendActionResult unlinkListingFromShop({
+  Future<BackendActionResult> unlinkListingFromShop({
     required String shopId,
     required String listingId,
-  }) {
+  }) async {
     if (!_isLoggedIn) {
       return const BackendActionResult(
         success: false,
@@ -3995,16 +4360,25 @@ class AppState extends ChangeNotifier {
         errorKey: 'shop_subscription_inactive',
       );
     }
-    _shops[shopIndex] = shop.copyWith(
-      linkedListingIds:
-          shop.linkedListingIds.where((id) => id != listingId).toList(),
+    if (BackendConfig.isApiEnabled) {
+      final res =
+          await _api.delete('/api/v1/shops/$shopId/listings/$listingId');
+      if (!res.ok && res.statusCode != 404) {
+        return BackendActionResult(success: false, errorKey: res.message);
+      }
+    }
+    final current = shopById(shopId) ?? shop;
+    _putShop(
+      current.copyWith(
+        linkedListingIds:
+            current.linkedListingIds.where((id) => id != listingId).toList(),
+      ),
     );
-    unawaited(_backend.saveShops(_shops));
     notifyListeners();
     return const BackendActionResult(success: true);
   }
 
-  BackendActionResult createShopProduct({
+  Future<BackendActionResult> createShopProduct({
     required String shopId,
     required String title,
     required int pricePkr,
@@ -4019,7 +4393,7 @@ class AppState extends ChangeNotifier {
     String? videoUrl,
     int? videoDurationSeconds,
     Map<String, String>? attributes,
-  }) {
+  }) async {
     if (!_isLoggedIn) {
       return const BackendActionResult(
         success: false,
@@ -4048,7 +4422,8 @@ class AppState extends ChangeNotifier {
     }
     final isFreeStarterTier = shop.subscriptionExpiresAtMs == null &&
         shop.subscriptionStatus == ShopSubscriptionStatus.active;
-    if (isFreeStarterTier) {
+    // The server checks both limits itself.
+    if (isFreeStarterTier && !BackendConfig.isApiEnabled) {
       final existingCount =
           _listings.where((e) => e.shopId == shopId && e.isShopOnly).length;
       if (existingCount >= freeAdsLimit) {
@@ -4090,7 +4465,7 @@ class AppState extends ChangeNotifier {
             e.isShopOnly &&
             e.createdAtMs >= startOfDayMs)
         .length;
-    if (todayShopPosts >= shopDailyPostLimit) {
+    if (!BackendConfig.isApiEnabled && todayShopPosts >= shopDailyPostLimit) {
       return const BackendActionResult(
         success: false,
         errorKey: 'shop_daily_limit_reached',
@@ -4154,14 +4529,36 @@ class AppState extends ChangeNotifier {
     );
 
     _listings = [product, ..._listings];
+    if (BackendConfig.isApiEnabled) {
+      _sendingProductIds.add(product.id);
+      var mediaUploadFailed = false;
+      final String? error;
+      try {
+        error = await _syncListingAndMediaToBackend(
+          product,
+          isShopProduct: true,
+          onMediaUploadFailed: () => mediaUploadFailed = true,
+        );
+      } finally {
+        _sendingProductIds.remove(product.id);
+      }
+      if (error != null) {
+        _listings = _listings.where((e) => e.id != product.id).toList();
+        // Reaching the free limit also changes the shop's status.
+        await _loadMyShop();
+      }
+      notifyListeners();
+      return BackendActionResult(
+        success: error == null,
+        errorKey: error,
+        mediaUploadFailed: mediaUploadFailed,
+      );
+    }
     _shops[shopIndex] = shop.copyWith(
       linkedListingIds: [product.id, ...shop.linkedListingIds],
     );
     _persistCustomListings();
     unawaited(_backend.saveShops(_shops));
-    if (BackendConfig.isApiEnabled) {
-      unawaited(_syncListingAndMediaToBackend(product, isShopProduct: true));
-    }
     notifyListeners();
     return const BackendActionResult(success: true);
   }
@@ -4264,6 +4661,7 @@ class AppState extends ChangeNotifier {
           'district': edited.district,
           'area': edited.area,
           if (brand != null) 'brand': brand.trim(),
+          'attributes': _backendAttributes(edited.attributes),
         },
         images: images,
         videoPath: videoUrl,
@@ -4276,10 +4674,10 @@ class AppState extends ChangeNotifier {
     return const BackendActionResult(success: true);
   }
 
-  BackendActionResult deleteShopProduct({
+  Future<BackendActionResult> deleteShopProduct({
     required String shopId,
     required String productId,
-  }) {
+  }) async {
     if (!_isLoggedIn) {
       return const BackendActionResult(
         success: false,
@@ -4322,13 +4720,22 @@ class AppState extends ChangeNotifier {
       );
     }
 
+    if (BackendConfig.isApiEnabled && _isOnServer(productId)) {
+      final res =
+          await _api.delete('/api/v1/shops/$shopId/products/$productId');
+      if (!res.ok && res.statusCode != 404) {
+        return BackendActionResult(success: false, errorKey: res.message);
+      }
+    }
     _listings = _listings.where((e) => e.id != productId).toList();
-    _shops[shopIndex] = shop.copyWith(
-      linkedListingIds:
-          shop.linkedListingIds.where((id) => id != productId).toList(),
+    final current = shopById(shopId) ?? shop;
+    _putShop(
+      current.copyWith(
+        linkedListingIds:
+            current.linkedListingIds.where((id) => id != productId).toList(),
+      ),
     );
     _persistCustomListings();
-    unawaited(_backend.saveShops(_shops));
     notifyListeners();
     return const BackendActionResult(success: true);
   }
@@ -4444,14 +4851,14 @@ class AppState extends ChangeNotifier {
   // Shop Follow / Unfollow, Owner Replies, Shop Reporting
   // -------------------------------------------------------------------------
 
-  final Map<String, Set<String>> _shopFollowers = <String, Set<String>>{};
+  final Set<String> _followedShopIds = <String>{};
+  final Map<String, int> _shopFollowerCounts = <String, int>{};
   final List<Map<String, dynamic>> _shopReports = <Map<String, dynamic>>[];
 
   bool isFollowingShop(String shopId) =>
-      _isLoggedIn && (_shopFollowers[shopId]?.contains(_userId) ?? false);
+      _isLoggedIn && _followedShopIds.contains(shopId);
 
-  int shopFollowersCount(String shopId) =>
-      _shopFollowers[shopId]?.length ?? 0;
+  int shopFollowersCount(String shopId) => _shopFollowerCounts[shopId] ?? 0;
 
   Future<BackendActionResult> toggleFollowShop(String shopId) async {
     if (!_isLoggedIn) {
@@ -4460,20 +4867,33 @@ class AppState extends ChangeNotifier {
         errorKey: 'login_required',
       );
     }
-    final set = _shopFollowers.putIfAbsent(shopId, () => <String>{});
-    final wasFollowing = set.contains(_userId);
-    if (wasFollowing) {
-      set.remove(_userId);
-    } else {
-      set.add(_userId);
+    final wasFollowing = _followedShopIds.contains(shopId);
+    final previousCount = shopFollowersCount(shopId);
+    void apply({required bool following, required int count}) {
+      following
+          ? _followedShopIds.add(shopId)
+          : _followedShopIds.remove(shopId);
+      _shopFollowerCounts[shopId] = max(0, count);
+      notifyListeners();
     }
-    notifyListeners();
 
+    apply(
+      following: !wasFollowing,
+      count: previousCount + (wasFollowing ? -1 : 1),
+    );
     if (BackendConfig.isApiEnabled) {
-      if (wasFollowing) {
-        await _api.delete('/api/v1/shops/$shopId/follow');
-      } else {
-        await _api.post('/api/v1/shops/$shopId/follow');
+      final path = '/api/v1/shops/$shopId/follow';
+      final res =
+          wasFollowing ? await _api.delete(path) : await _api.post(path);
+      if (!res.ok) {
+        apply(following: wasFollowing, count: previousCount);
+        return BackendActionResult(success: false, errorKey: res.message);
+      }
+      final count = res.data is Map<String, dynamic>
+          ? (res.data as Map<String, dynamic>)['followersCount']
+          : null;
+      if (count is num) {
+        apply(following: !wasFollowing, count: count.toInt());
       }
     }
     return const BackendActionResult(success: true);
