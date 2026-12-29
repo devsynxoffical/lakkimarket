@@ -361,6 +361,12 @@ function createInMemoryPrismaMock() {
         Object.assign(l, data, { updatedAt: new Date() });
         return { ...l };
       },
+      updateMany: async ({ where, data }: any) => {
+        const l = listings.get(where.id);
+        if (!l || l.status !== where.status) return { count: 0 };
+        Object.assign(l, data);
+        return { count: 1 };
+      },
     },
   };
 

@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { BadgeCheck, CalendarPlus, CheckCircle2, Pause, Search, XCircle } from 'lucide-react';
 import { adminApi } from '../lib/api';
+import { useLiveData, useDebounced } from '../hooks/useLiveData';
 import { useToast } from '../context/ToastContext';
 import type { AdminShop } from '../types/admin';
 import { Button, Card, Modal, PageShell, StatusBadge } from '../components/ui';
@@ -8,7 +9,6 @@ import { Button, Card, Modal, PageShell, StatusBadge } from '../components/ui';
 export function ShopsPage() {
   const { notify } = useToast();
   const [items, setItems] = useState<AdminShop[]>([]);
-  const [loading, setLoading] = useState(true);
   const [approvalStatus, setApprovalStatus] = useState('');
   const [subscriptionStatus, setSubscriptionStatus] = useState('');
   const [q, setQ] = useState('');
@@ -17,21 +17,13 @@ export function ShopsPage() {
   const [subDays, setSubDays] = useState('30');
   const [subReason, setSubReason] = useState('');
 
-  const load = async () => {
-    setLoading(true);
-    try {
-      const res = await adminApi.listShops({ approvalStatus, subscriptionStatus, q, limit: 50 });
-      setItems(res.items);
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to load shops', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void load();
-  }, [approvalStatus, subscriptionStatus]);
+  const search = useDebounced(q);
+  const { loading, reload: load } = useLiveData(
+    () => adminApi.listShops({ approvalStatus, subscriptionStatus, q: search, limit: 50 }),
+    (res) => setItems(res.items),
+    [approvalStatus, subscriptionStatus, search],
+    'Failed to load shops',
+  );
 
   const handleReview = async (shop: AdminShop, nextStatus: 'APPROVED' | 'REJECTED') => {
     try {
@@ -74,7 +66,6 @@ export function ShopsPage() {
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && void load()}
               placeholder="Search shop name, city, or category..."
               className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#176b45]"
             />

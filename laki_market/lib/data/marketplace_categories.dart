@@ -30,7 +30,7 @@ class SubcategoryVisualItem {
 
 /// OLX-style Category -> Subcategory mapping with visual images and bilingual hints.
 abstract final class MarketplaceCategories {
-  static const List<CategoryVisualItem> visualCategories = [
+  static const List<CategoryVisualItem> _builtInCategories = [
     CategoryVisualItem(
       name: 'Mobiles',
       imagePath: 'assets/images/categories/cat_mobiles.png',
@@ -147,6 +147,92 @@ abstract final class MarketplaceCategories {
       urHint: 'چیز کا نام، اہم خصوصیات، استعمال اور حالت کی تفصیل لکھیں۔',
     ),
   ];
+
+  /// The categories to show: the built-in ones that the admin has not hidden,
+  /// and the ones the admin added.
+  static List<CategoryVisualItem> visualCategories = _builtInCategories;
+
+  /// Subcategories on the server, by app category. Empty until loaded.
+  static Map<String, List<String>> _serverSubcategories = const {};
+
+  /// Slugs of the categories that the admin added, by name.
+  static Map<String, String> _addedCategorySlugs = const {};
+
+  /// Uses the categories set up in the admin panel. Returns whether the lists
+  /// changed.
+  static bool applyServerCategories(List<dynamic> raw) {
+    final remote = raw.whereType<Map<String, dynamic>>().toList();
+    if (remote.isEmpty) return false;
+    final bySlug = {for (final c in remote) '${c['slug']}': c};
+    final covered = <String>{};
+    final shown = <CategoryVisualItem>[];
+    final subcategories = <String, List<String>>{};
+    List<String> namesIn(Map<String, dynamic> category) => [
+          for (final sub in (category['subcategories'] as List<dynamic>? ??
+                  const [])
+              .whereType<Map<String, dynamic>>())
+            '${sub['name']}',
+        ];
+
+    for (final item in _builtInCategories) {
+      final slugs = _serverCategorySlugs[item.name] ?? [_slugOf(item.name)];
+      covered.addAll(slugs);
+      final found = [
+        for (final slug in slugs)
+          if (bySlug[slug] != null) bySlug[slug]!,
+      ];
+      if (found.isEmpty && item.name != 'Other') continue;
+      shown.add(item);
+      subcategories[item.name] = found.expand(namesIn).toList();
+    }
+    final added = [
+      for (final c in remote)
+        if (!covered.contains('${c['slug']}')) c,
+    ];
+    for (final c in added) {
+      final name = '${c['name']}';
+      subcategories[name] = namesIn(c);
+      // Before "Other", which stays last.
+      shown.insert(
+        shown.length - 1,
+        CategoryVisualItem(
+          name: name,
+          imagePath: 'assets/images/categories/cat_other.png',
+          icon: Icons.category_outlined,
+          enHint: _builtInCategories.last.enHint,
+          urHint: _builtInCategories.last.urHint,
+        ),
+      );
+    }
+    String signature(
+      List<CategoryVisualItem> categories,
+      Map<String, List<String>> subs,
+    ) =>
+        '${categories.map((c) => c.name).toList()}$subs';
+    final changed = signature(visualCategories, _serverSubcategories) !=
+        signature(shown, subcategories);
+    visualCategories = shown;
+    _serverSubcategories = subcategories;
+    _addedCategorySlugs = {
+      for (final c in added) '${c['name']}': '${c['slug']}',
+    };
+    return changed;
+  }
+
+  /// Leaves out subcategories the admin hid and adds new ones.
+  static List<String> _withServerChanges(
+    String category,
+    List<String> builtIn,
+  ) {
+    final server = _serverSubcategories[category];
+    if (server == null) return builtIn;
+    final builtInNames =
+        subcategoriesByCategory.values.expand((names) => names).toSet();
+    return [
+      ...builtIn.where((name) => server.contains(name) || name == 'Other'),
+      ...server.where((name) => !builtInNames.contains(name)),
+    ];
+  }
 
   static const Map<String, List<String>> subcategoriesByCategory = {
     'Bikes': [
@@ -399,13 +485,13 @@ abstract final class MarketplaceCategories {
   static List<String> serverSlugsFor(String category) {
     final normalized = normalizeCategory(category.trim());
     return _serverCategorySlugs[normalized] ??
-        [
-          normalized
-              .toLowerCase()
-              .replaceAll('&', 'and')
-              .replaceAll(RegExp('[^a-z0-9]+'), '-'),
-        ];
+        [_addedCategorySlugs[normalized] ?? _slugOf(normalized)];
   }
+
+  static String _slugOf(String name) => name
+      .toLowerCase()
+      .replaceAll('&', 'and')
+      .replaceAll(RegExp('[^a-z0-9]+'), '-');
 
   /// The category from [options] that a saved item belongs to. Several shop
   /// categories share one server category, so the subcategory decides.
@@ -469,19 +555,23 @@ abstract final class MarketplaceCategories {
 
   static CategoryVisualItem metaFor(String category) {
     final normalized = normalizeCategory(category);
-    return visualCategories.firstWhere(
+    return [...visualCategories, ..._builtInCategories].firstWhere(
       (c) => c.name == normalized,
-      orElse: () => visualCategories.last,
+      orElse: () => _builtInCategories.last,
     );
   }
 
   static List<String> subcategoriesFor(String category) {
-    final direct = subcategoriesByCategory[category];
-    if (direct != null) {
-      return direct.contains('Other') ? direct : [...direct, 'Other'];
-    }
-    final normalized = normalizeCategory(category);
-    final list = subcategoriesByCategory[normalized] ?? const ['General Items'];
+    final name = subcategoriesByCategory.containsKey(category)
+        ? category
+        : normalizeCategory(category);
+    final list = _withServerChanges(
+      name,
+      subcategoriesByCategory[name] ??
+          (_serverSubcategories.containsKey(name)
+              ? const []
+              : const ['General Items']),
+    );
     return list.contains('Other') ? list : [...list, 'Other'];
   }
 

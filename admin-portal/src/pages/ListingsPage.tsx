@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   BadgeCheck,
+  Ban,
   Calendar,
   CheckCircle2,
   ChevronLeft,
@@ -21,21 +22,67 @@ import {
   XCircle,
 } from 'lucide-react';
 import { adminApi } from '../lib/api';
+import { useLiveData, useDebounced } from '../hooks/useLiveData';
+import { RejectModal, RestrictUserModal } from '../components/ModerationModals';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import type { AdminListing, AdminListingDetail } from '../types/admin';
 import { Button, Card, Modal, PageShell, StatusBadge } from '../components/ui';
 
+const STATUS_TABS = [
+  { status: '', label: 'All Ads' },
+  { status: 'PENDING', label: 'Pending Approval' },
+  { status: 'APPROVED', label: 'Live' },
+  { status: 'SOLD', label: 'Sold' },
+  { status: 'PAUSED', label: 'Paused' },
+  { status: 'REJECTED', label: 'Rejected' },
+  { status: 'EXPIRED', label: 'Expired' },
+  { status: 'PENDING_PAYMENT', label: 'Pending Payment' },
+];
+
+/** What an admin can still do with an ad; the server has the same rules. */
+function actionsFor(ad: AdminListing) {
+  // Rejections by the automatic check have a note and can be corrected.
+  const isFinal =
+    ad.status === 'SOLD' || (ad.status === 'REJECTED' && !ad.autoReviewNote);
+  const pausedBySeller =
+    ad.status === 'PAUSED' && !ad.pausedByAdmin && Boolean(ad.pausedFrom);
+  return {
+    isFinal,
+    pausedBySeller,
+    approve:
+      ad.status === 'PENDING' ||
+      (ad.status === 'REJECTED' && !isFinal) ||
+      (ad.status === 'PAUSED' && !pausedBySeller),
+    reject: !isFinal,
+    pause: ad.status === 'APPROVED',
+    feature: ad.status === 'APPROVED',
+    edit: !isFinal,
+  };
+}
+
+function statusNote(ad: AdminListing): string | null {
+  if (ad.status === 'PAUSED') {
+    if (ad.pausedByAdmin) return 'Paused by admin';
+    return ad.pausedFrom ? 'Paused by the seller' : null;
+  }
+  if (!ad.autoReviewNote) return null;
+  if (ad.status === 'PENDING') return `Please check: ${ad.autoReviewNote}`;
+  if (ad.status === 'REJECTED') return `Rejected automatically: ${ad.autoReviewNote}`;
+  return null;
+}
+
 export function ListingsPage() {
+  const { hasRole } = useAuth();
   const { notify } = useToast();
   const [items, setItems] = useState<AdminListing[]>([]);
-  const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState('');
   const [visibility, setVisibility] = useState('');
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
 
-  const [rejectTarget, setRejectTarget] = useState<AdminListing | null>(null);
-  const [rejectReason, setRejectReason] = useState('');
+  const [rejectTarget, setRejectTarget] = useState<{ ids: string[]; title: string } | null>(null);
+  const [restrictTarget, setRestrictTarget] = useState<{ id: string; name: string } | null>(null);
   const [editTarget, setEditTarget] = useState<AdminListing | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editPrice, setEditPrice] = useState('');
@@ -45,22 +92,23 @@ export function ListingsPage() {
   const [detail, setDetail] = useState<AdminListingDetail | null>(null);
   const [activeImgIdx, setActiveImgIdx] = useState(0);
 
-  const load = async () => {
-    setLoading(true);
-    try {
-      const res = await adminApi.listListings({ status, visibility, q, limit: 50 });
-      setItems(res.items);
-      setSelected([]);
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to load listings', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void load();
-  }, [status, visibility]);
+  const search = useDebounced(q);
+  const { loading, reload: load } = useLiveData(
+    () => adminApi.listListings({ status, visibility, q: search, limit: 50 }),
+    ({ items: next }) => {
+      setItems(next);
+      setSelected((prev) => prev.filter((id) => next.some((l) => l.id === id)));
+      setDetail((prev) => {
+        const fresh = prev && next.find((l) => l.id === prev.id);
+        // The list holds fewer photos and less about the seller.
+        return fresh
+          ? { ...prev, ...fresh, images: prev.images, seller: prev.seller }
+          : prev;
+      });
+    },
+    [status, visibility, search],
+    'Failed to load listings',
+  );
 
   const openFullDetail = async (listing: AdminListing) => {
     setActiveImgIdx(0);
@@ -81,21 +129,31 @@ export function ListingsPage() {
       await adminApi.moderateListing(id, { status: nextStatus, reason });
       notify(`Listing marked ${nextStatus}`, 'success');
       if (detail?.id === id) {
-        setDetail((prev) =>
-          prev ? { ...prev, status: nextStatus as AdminListing['status'] } : null,
-        );
+        const full = await adminApi.getListingDetail(id);
+        setDetail((prev) => (prev?.id === id ? full : prev));
       }
       void load();
     } catch (err) {
+      void load();
       notify(err instanceof Error ? err.message : 'Moderation failed', 'error');
     }
   };
 
-  const handleBulk = async (nextStatus: string) => {
-    if (selected.length === 0) return;
+  const handleBulk = async (ids: string[], nextStatus: string, reason?: string) => {
+    if (ids.length === 0) return;
     try {
-      await adminApi.bulkModerateListings({ listingIds: selected, status: nextStatus });
-      notify(`${selected.length} listings marked ${nextStatus}`, 'success');
+      const res = await adminApi.bulkModerateListings({
+        listingIds: ids,
+        status: nextStatus,
+        reason,
+      });
+      notify(`${res.succeeded} listings marked ${nextStatus}`, 'success');
+      if (res.failed > 0) {
+        notify(
+          `${res.failed} could not be changed: ${res.results.find((r) => r.error)?.error}`,
+          'error',
+        );
+      }
       void load();
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Bulk action failed', 'error');
@@ -131,7 +189,7 @@ export function ListingsPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Soft-delete this listing?')) return;
+    if (!confirm('Delete this ad? Buyers and the seller will no longer see it.')) return;
     try {
       await adminApi.deleteListing(id);
       notify('Listing deleted', 'info');
@@ -177,6 +235,7 @@ export function ListingsPage() {
     );
 
   const detailImages = detail?.images ?? [];
+  const detailCan = detail ? actionsFor(detail) : null;
   const currentImg = detailImages[activeImgIdx] ?? detailImages[0];
 
   return (
@@ -187,16 +246,33 @@ export function ListingsPage() {
         selected.length > 0 && (
           <div className="flex items-center gap-2 bg-[#14181c] text-white px-3 py-1.5 rounded-2xl">
             <span className="text-xs font-bold px-2">{selected.length} selected</span>
-            <Button size="sm" onClick={() => handleBulk('APPROVED')}>
+            <Button size="sm" onClick={() => handleBulk(selected, 'APPROVED')}>
               Approve All
             </Button>
-            <Button size="sm" variant="crimson" onClick={() => handleBulk('REJECTED')}>
+            <Button size="sm" variant="crimson" onClick={() => setRejectTarget({ ids: selected, title: `${selected.length} listings` })}>
               Reject All
             </Button>
           </div>
         )
       }
     >
+      <div className="flex flex-wrap items-center gap-2">
+        {STATUS_TABS.map((tab) => (
+          <button
+            key={tab.status}
+            type="button"
+            onClick={() => setStatus(tab.status)}
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+              status === tab.status
+                ? 'bg-[#176B45] text-white border-[#176B45]'
+                : 'bg-white text-[#272B30] border-[#E5E6E1] hover:bg-[#F6F6F4]'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       <Card className="p-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[220px]">
@@ -204,25 +280,10 @@ export function ListingsPage() {
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && void load()}
               placeholder="Search listing title or description..."
               className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#176b45]"
             />
           </div>
-          <select
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
-          >
-            <option value="">All Statuses</option>
-            <option value="PENDING">Pending Approval</option>
-            <option value="PENDING_PAYMENT">Pending Payment</option>
-            <option value="APPROVED">Approved</option>
-            <option value="REJECTED">Rejected</option>
-            <option value="PAUSED">Paused</option>
-            <option value="SOLD">Sold</option>
-            <option value="EXPIRED">Expired</option>
-          </select>
           <select
             value={visibility}
             onChange={(e) => setVisibility(e.target.value)}
@@ -275,6 +336,7 @@ export function ListingsPage() {
                 items.map((item) => {
                   const thumb = item.images?.[0]?.url;
                   const imgCount = item.images?.length ?? 0;
+                  const can = actionsFor(item);
                   return (
                     <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="p-4">
@@ -328,9 +390,9 @@ export function ListingsPage() {
                                 </span>
                               )}
                             </div>
-                            {(item.status === 'PENDING' || item.status === 'REJECTED') && item.autoReviewNote && (
+                            {statusNote(item) && (
                               <p className="mt-1 text-xs font-semibold text-[#c81010]">
-                                {item.status === 'REJECTED' ? 'Rejected automatically' : 'Please check'}: {item.autoReviewNote}
+                                {statusNote(item)}
                               </p>
                             )}
                           </div>
@@ -358,54 +420,61 @@ export function ListingsPage() {
                           >
                             <Eye className="w-4 h-4" />
                           </button>
-                          {item.status !== 'APPROVED' && item.status !== 'PENDING_PAYMENT' && (
+                          {can.approve && (
                             <button
                               onClick={() => handleModerate(item.id, 'APPROVED')}
-                              title="Approve"
+                              title={item.status === 'PAUSED' ? 'Resume' : 'Approve'}
                               className="p-1.5 rounded-lg text-emerald-700 hover:bg-emerald-50 cursor-pointer"
                             >
                               <CheckCircle2 className="w-4 h-4" />
                             </button>
                           )}
-                          <button
-                            onClick={() => {
-                              setRejectTarget(item);
-                              setRejectReason('');
-                            }}
-                            title="Reject"
-                            className="p-1.5 rounded-lg text-[#c81010] hover:bg-red-50 cursor-pointer"
-                          >
-                            <XCircle className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => handleModerate(item.id, 'PAUSED')}
-                            title="Pause"
-                            className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
-                          >
-                            <PauseCircle className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => handleToggleFeatured(item)}
-                            title="Toggle Featured"
-                            className={`p-1.5 rounded-lg cursor-pointer ${
-                              item.isFeatured
-                                ? 'text-[#d99a35] bg-amber-50'
-                                : 'text-slate-400 hover:bg-slate-100'
-                            }`}
-                          >
-                            <Star className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => {
-                              setEditTarget(item);
-                              setEditTitle(item.title);
-                              setEditPrice(String(item.price));
-                            }}
-                            title="Edit"
-                            className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
+                          {can.reject && (
+                            <button
+                              onClick={() => {
+                                setRejectTarget({ ids: [item.id], title: item.title });
+                              }}
+                              title="Reject"
+                              className="p-1.5 rounded-lg text-[#c81010] hover:bg-red-50 cursor-pointer"
+                            >
+                              <XCircle className="w-4 h-4" />
+                            </button>
+                          )}
+                          {can.pause && (
+                            <button
+                              onClick={() => handleModerate(item.id, 'PAUSED')}
+                              title="Pause"
+                              className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
+                            >
+                              <PauseCircle className="w-4 h-4" />
+                            </button>
+                          )}
+                          {can.feature && (
+                            <button
+                              onClick={() => handleToggleFeatured(item)}
+                              title="Toggle Featured"
+                              className={`p-1.5 rounded-lg cursor-pointer ${
+                                item.isFeatured
+                                  ? 'text-[#d99a35] bg-amber-50'
+                                  : 'text-slate-400 hover:bg-slate-100'
+                              }`}
+                            >
+                              <Star className="w-4 h-4" />
+                            </button>
+                          )}
+                          {can.edit && (
+                            <button
+                              onClick={() => {
+                                setEditTarget(item);
+                                setEditTitle(item.title);
+                                setEditPrice(String(item.price));
+                              }}
+                              title="Edit"
+                              className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                          )}
                           <button
                             onClick={() => handleDelete(item.id)}
                             title="Delete"
@@ -431,7 +500,7 @@ export function ListingsPage() {
         title="Complete Listing Preview"
         maxWidth="max-w-4xl"
       >
-        {detail && (
+        {detail && detailCan && (
           <div className="space-y-6">
             {/* Gallery + Key Pricing & Actions */}
             <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
@@ -693,9 +762,9 @@ export function ListingsPage() {
               </div>
             </div>
 
-            {(detail.status === 'PENDING' || detail.status === 'REJECTED') && detail.autoReviewNote && (
+            {statusNote(detail) && (
               <div className="p-4 rounded-2xl bg-red-50/60 border border-red-200 text-xs font-semibold text-[#c81010]">
-                {detail.status === 'REJECTED' ? 'Rejected automatically' : 'Please check'}: {detail.autoReviewNote}
+                {statusNote(detail)}
               </div>
             )}
 
@@ -741,80 +810,81 @@ export function ListingsPage() {
               )}
 
             {/* Direct Admin Control Footer */}
+            {detailCan.isFinal && (
+              <p className="text-xs font-semibold text-slate-500">
+                {detail.status === 'SOLD'
+                  ? 'This ad is sold. Its status cannot be changed.'
+                  : 'This ad was rejected. The seller has to publish a new ad.'}
+              </p>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-slate-200">
               <div className="flex flex-wrap gap-2">
-                {detail.status !== 'APPROVED' && detail.status !== 'PENDING_PAYMENT' && (
+                {detailCan.approve && (
                   <Button onClick={() => handleModerate(detail.id, 'APPROVED')}>
                     <CheckCircle2 className="w-4 h-4" />
-                    Approve Ad
+                    {detail.status === 'PAUSED' ? 'Resume Ad' : 'Approve Ad'}
                   </Button>
                 )}
-                <Button
-                  variant="crimson"
-                  onClick={() => {
-                    setRejectTarget(detail);
-                    setRejectReason('');
-                  }}
-                >
-                  <XCircle className="w-4 h-4" />
-                  Reject Ad
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => handleToggleFeatured(detail)}
-                >
-                  <Star className="w-4 h-4 text-[#d99a35]" />
-                  {detail.isFeatured ? 'Unfeature' : 'Mark Featured'}
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => handleModerate(detail.id, 'PAUSED')}
-                >
-                  <PauseCircle className="w-4 h-4" />
-                  Pause
+                {detailCan.reject && (
+                  <Button
+                    variant="crimson"
+                    onClick={() =>
+                      setRejectTarget({ ids: [detail.id], title: detail.title })
+                    }
+                  >
+                    <XCircle className="w-4 h-4" />
+                    Reject Ad
+                  </Button>
+                )}
+                {detailCan.feature && (
+                  <Button variant="outline" onClick={() => handleToggleFeatured(detail)}>
+                    <Star className="w-4 h-4 text-[#d99a35]" />
+                    {detail.isFeatured ? 'Unfeature' : 'Mark Featured'}
+                  </Button>
+                )}
+                {detailCan.pause && (
+                  <Button
+                    variant="outline"
+                    onClick={() => handleModerate(detail.id, 'PAUSED')}
+                  >
+                    <PauseCircle className="w-4 h-4" />
+                    Pause
+                  </Button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {hasRole('ADMIN', 'SUPER_ADMIN') && detail.seller && (
+                  <Button variant="outline" onClick={() => setRestrictTarget(detail.seller)}>
+                    <Ban className="w-4 h-4 text-[#c81010]" />
+                    Block or Delete Seller
+                  </Button>
+                )}
+                <Button variant="ghost" onClick={() => handleDelete(detail.id)}>
+                  <Trash2 className="w-4 h-4 text-[#c81010]" />
+                  Delete Ad
                 </Button>
               </div>
-              <Button variant="ghost" onClick={() => handleDelete(detail.id)}>
-                <Trash2 className="w-4 h-4 text-[#c81010]" />
-                Delete Ad
-              </Button>
             </div>
           </div>
         )}
       </Modal>
 
-      <Modal
-        open={Boolean(rejectTarget)}
+      <RejectModal
+        title={rejectTarget?.title ?? null}
         onClose={() => setRejectTarget(null)}
-        title="Reject Listing"
-      >
-        <p className="text-sm text-slate-600 mb-3">
-          Provide a reason for rejecting <strong>{rejectTarget?.title}</strong>:
-        </p>
-        <textarea
-          rows={3}
-          value={rejectReason}
-          onChange={(e) => setRejectReason(e.target.value)}
-          placeholder="e.g. Prohibited item, blurry photos, or fake pricing..."
-          className="w-full p-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#c81010]"
-        />
-        <div className="flex justify-end gap-2 mt-4">
-          <Button variant="outline" onClick={() => setRejectTarget(null)}>
-            Cancel
-          </Button>
-          <Button
-            variant="crimson"
-            onClick={() => {
-              if (rejectTarget) {
-                void handleModerate(rejectTarget.id, 'REJECTED', rejectReason);
-                setRejectTarget(null);
-              }
-            }}
-          >
-            Confirm Rejection
-          </Button>
-        </div>
-      </Modal>
+        onReject={(reason) => {
+          const ids = rejectTarget?.ids ?? [];
+          setRejectTarget(null);
+          if (ids.length === 1) void handleModerate(ids[0], 'REJECTED', reason);
+          else void handleBulk(ids, 'REJECTED', reason);
+        }}
+      />
+
+      <RestrictUserModal
+        user={restrictTarget}
+        onClose={() => setRestrictTarget(null)}
+        onDone={() => void load()}
+      />
 
       <Modal
         open={Boolean(editTarget)}

@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { CheckCircle2, Download, ExternalLink, Eye, RotateCcw, Search, XCircle } from 'lucide-react';
 import { adminApi } from '../lib/api';
+import { useLiveData, useDebounced } from '../hooks/useLiveData';
 import { useToast } from '../context/ToastContext';
 import type { AdminPayment } from '../types/admin';
 import { Button, Card, Modal, PageShell, StatusBadge } from '../components/ui';
@@ -8,7 +9,6 @@ import { Button, Card, Modal, PageShell, StatusBadge } from '../components/ui';
 export function PaymentsPage() {
   const { notify } = useToast();
   const [items, setItems] = useState<AdminPayment[]>([]);
-  const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState('');
   const [purpose, setPurpose] = useState('');
   const [q, setQ] = useState('');
@@ -16,21 +16,13 @@ export function PaymentsPage() {
   const [rejectTarget, setRejectTarget] = useState<AdminPayment | null>(null);
   const [rejectNote, setRejectNote] = useState('');
 
-  const load = async () => {
-    setLoading(true);
-    try {
-      const res = await adminApi.listPayments({ status, purpose, q, limit: 50 });
-      setItems(res.items);
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to load payments', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void load();
-  }, [status, purpose]);
+  const search = useDebounced(q);
+  const { loading, reload: load } = useLiveData(
+    () => adminApi.listPayments({ status, purpose, q: search, limit: 50 }),
+    (res) => setItems(res.items),
+    [status, purpose, search],
+    'Failed to load payments',
+  );
 
   const handleVerify = async (
     id: string,
@@ -81,7 +73,6 @@ export function PaymentsPage() {
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && void load()}
               placeholder="Search reference code or user..."
               className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#176b45]"
             />

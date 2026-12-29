@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
+import { useToast } from '../context/ToastContext';
 import { adminApi } from '../lib/api';
 import type { DashboardStats } from '../types/admin';
 
@@ -69,7 +70,16 @@ const navGroups = [
   },
 ];
 
+const NEW_ITEM_TEXT: Record<string, string> = {
+  '/listings': 'A new ad is waiting for review',
+  '/shops': 'A new shop is waiting for approval',
+  '/payments': 'A new payment is waiting to be checked',
+  '/verifications': 'A new ID verification is waiting',
+  '/reports': 'A new report or support message arrived',
+};
+
 export function AdminLayout() {
+  const { notify } = useToast();
   const { admin, logout } = useAuth();
   const { isDark, isUrdu, toggleTheme, toggleLang, t } = usePreferences();
   const [collapsed, setCollapsed] = useState(false);
@@ -92,7 +102,9 @@ export function AdminLayout() {
       }
     };
     void fetchCounts();
-    const interval = setInterval(() => void fetchCounts(), 30000);
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') void fetchCounts();
+    }, 10000);
     const onChanged = () => void fetchCounts();
     window.addEventListener('admin:counts-changed', onChanged);
     return () => {
@@ -117,6 +129,18 @@ export function AdminLayout() {
         (stats.reports.openSupportMessages ?? 0),
     };
   }, [stats]);
+
+  // Tells the admin when something new is waiting.
+  const lastCounts = useRef<Record<string, number> | null>(null);
+  useEffect(() => {
+    if (!stats) return;
+    const last = lastCounts.current;
+    lastCounts.current = badgeCounts;
+    if (!last) return;
+    for (const [page, text] of Object.entries(NEW_ITEM_TEXT)) {
+      if ((badgeCounts[page] ?? 0) > (last[page] ?? 0)) notify(text, 'info');
+    }
+  }, [stats, badgeCounts, notify]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

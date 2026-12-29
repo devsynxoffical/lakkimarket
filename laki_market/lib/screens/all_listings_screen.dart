@@ -18,6 +18,7 @@ class AllListingsScreen extends StatefulWidget {
     this.minPrice,
     this.maxPrice,
     this.sortBy = 'newest',
+    this.subcategory,
     this.showSold = false,
   });
 
@@ -30,6 +31,7 @@ class AllListingsScreen extends StatefulWidget {
   final int? minPrice;
   final int? maxPrice;
   final String sortBy;
+  final String? subcategory;
   final bool showSold;
 
   @override
@@ -65,6 +67,7 @@ class _AllListingsScreenState extends State<AllListingsScreen> {
     final items = state.searchListings(
       query: widget.query,
       category: widget.category,
+      subcategory: widget.subcategory,
       province: widget.province,
       district: widget.district,
       area: widget.area,

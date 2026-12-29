@@ -1,4 +1,4 @@
-import { ListingStatus, PrismaClient } from '@prisma/client';
+import { ListingStatus, UserStatus, PrismaClient } from '@prisma/client';
 import { AppError } from '../../middleware/error_handler';
 import { hideContactNumbers } from '../listings/listing.service';
 
@@ -15,6 +15,7 @@ export class FavoriteService {
         listing: {
           deletedAt: null,
           status: { in: [ListingStatus.APPROVED, ListingStatus.SOLD] },
+          seller: { status: UserStatus.ACTIVE },
         },
       },
       orderBy: { createdAt: 'desc' },

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' show max;
 import 'package:flutter/material.dart';
 
@@ -269,6 +270,12 @@ class AppState extends ChangeNotifier {
       )
       .toList();
 
+  List<ListingItem> get mySoldListings =>
+      myPosts.where((e) => e.status == PostStatus.sold).toList();
+
+  ListingItem? listingById(String id) =>
+      _listings.where((e) => e.id == id).firstOrNull;
+
   List<ListingItem> get myPosts => _listings
       .where(
         (e) =>
@@ -389,7 +396,10 @@ class AppState extends ChangeNotifier {
 
     final fbUser = _authService.currentUser;
     if (fbUser != null) {
-      await _applyAuthenticatedUser(fbUser);
+      final refusal = await _applyAuthenticatedUser(fbUser);
+      if (refusal != null) {
+        _alerts.add((title: 'You are signed out', body: refusal));
+      }
     } else {
       final session = await _backend.loadSession();
       if (session != null) {
@@ -430,150 +440,279 @@ class AppState extends ChangeNotifier {
   Future<void> syncRemoteConfigAndData() async {
     if (!BackendConfig.isApiEnabled) return;
     try {
-      final results = await Future.wait([
-        _api.get('/api/v1/settings/public'),
-        _api.get('/api/v1/banners'),
-        _api.get('/api/v1/locations/provinces'),
-        _api.get('/api/v1/listings?limit=50'),
-        _api.get('/api/v1/shops'),
-        if (_isLoggedIn) _api.get('/api/v1/listings/my?limit=50'),
-        if (_isLoggedIn && _backendUserId == null) _api.get('/api/v1/users/me'),
+      _lastConfigLoad = DateTime.now();
+      await Future.wait([
+        _loadConfig(),
+        _loadLocations(),
+        _loadBackendUserId(),
+        refreshListings(),
       ]);
-
-      final settingsRes = results[0];
-      if (settingsRes.ok && settingsRes.data is Map<String, dynamic>) {
-        _applyRemoteSettings(settingsRes.data as Map<String, dynamic>);
-      }
-
-      final bannersRes = results[1];
-      if (bannersRes.ok && bannersRes.data is Map<String, dynamic>) {
-        final rawBanners =
-            (bannersRes.data as Map<String, dynamic>)['banners'] as List<dynamic>? ??
-                const [];
-        final parsed = rawBanners
-            .whereType<Map<String, dynamic>>()
-            .map(PromotionalBanner.fromJson)
-            .toList();
-        if (parsed.isNotEmpty) {
-          _banners = parsed;
-        }
-      }
-
-      final locRes = results[2];
-      if (locRes.ok && locRes.data is List<dynamic>) {
-        PakistanLocations.mergeRemoteLocations(locRes.data as List<dynamic>);
-      }
-
-      if (_isLoggedIn && results.length > 6) {
-        final meRes = results[6];
-        if (meRes.ok && meRes.data is Map<String, dynamic>) {
-          final meMap = meRes.data as Map<String, dynamic>;
-          final id = (meMap['id'] as String?) ??
-              ((meMap['user'] as Map<String, dynamic>?)?['id'] as String?);
-          if (id != null && id.isNotEmpty) {
-            _setBackendUserId(id);
-          }
-        }
-      }
-      final listingsRes = results[3];
-      _mergeRemoteListings(listingsRes);
-      if (_isLoggedIn && results.length > 5) {
-        _mergeMyListings(results[5]);
-      }
-
-      _mergePublicShops(results[4]);
-      if (_isLoggedIn) {
-        await _loadMyShop();
-        await _loadUserVerification();
-      }
       unawaited(_loadPromotionPackages());
-      if (_savedIds.isNotEmpty) {
-        final soldRes = await _api.get('/api/v1/listings?showSold=true&limit=50');
-        _mergeSoldSavedListings(soldRes);
-      }
-
-      if (_isLoggedIn) {
-        final favRes = await _api.get('/api/v1/favorites');
-        _mergeFavoriteListings(favRes);
-        final notifRes = await _api.get('/api/v1/notifications');
-        if (notifRes.ok && notifRes.data is Map<String, dynamic>) {
-          final items =
-              (notifRes.data as Map<String, dynamic>)['items'] as List<dynamic>? ??
-                  const [];
-          if (items.isNotEmpty) {
-            final remoteNotifs = items.whereType<Map<String, dynamic>>().map((n) {
-              final typeStr = ((n['type'] as String?) ?? '').toUpperCase();
-              final kind = typeStr.contains('PAYMENT')
-                  ? NotificationKind.payment
-                  : typeStr.contains('APPROVED')
-                      ? NotificationKind.approved
-                      : typeStr.contains('REJECTED')
-                          ? NotificationKind.rejected
-                          : typeStr.contains('MESSAGE')
-                              ? NotificationKind.message
-                              : NotificationKind.account;
-              return AppNotification(
-                id: (n['id'] as String?) ?? 'n_rem_${DateTime.now().millisecondsSinceEpoch}',
-                title: (n['title'] as String?) ?? 'Notification',
-                body: (n['body'] as String?) ?? '',
-                time: ((n['createdAt'] as String?) ?? '').length >= 10
-                    ? (n['createdAt'] as String).substring(0, 10)
-                    : 'Recent',
-                kind: kind,
-                isUnread: n['isRead'] != true,
-              );
-            }).toList();
-            final remoteIds = remoteNotifs.map((e) => e.id).toSet();
-            _notifications = [
-              ...remoteNotifs,
-              ..._notifications.where((e) => !remoteIds.contains(e.id)),
-            ];
-          }
-        }
-      }
-
       notifyListeners();
     } catch (_) {
       // Keep local fallback seamlessly if offline.
     }
   }
 
-  bool _isRefreshingListings = false;
+  static const Duration _configInterval = Duration(minutes: 1);
+  DateTime _lastConfigLoad = DateTime.fromMillisecondsSinceEpoch(0);
+  String _configSignature = '';
 
-  /// Re-fetches the public marketplace feed so ads approved after launch show
-  /// up on this device without restarting the app.
-  Future<void> refreshListings() async {
-    if (!BackendConfig.isApiEnabled || _isRefreshingListings) return;
-    _isRefreshingListings = true;
-    try {
-      final results = await Future.wait([
-        _api.get('/api/v1/listings?limit=50'),
-        _api.get('/api/v1/shops'),
-        if (_isLoggedIn) _api.get('/api/v1/listings/my?limit=50'),
-        if (_isLoggedIn) _api.get('/api/v1/favorites'),
-        if (_savedIds.isNotEmpty)
-          _api.get('/api/v1/listings?showSold=true&limit=50'),
-      ]);
-      var changed = _mergeRemoteListings(results[0]);
-      changed = _mergePublicShops(results[1]) || changed;
-      var idx = 2;
-      if (_isLoggedIn) {
-        changed = _mergeMyListings(results[idx++]) || changed;
-        changed = _mergeFavoriteListings(results[idx++]) || changed;
-      }
-      if (_savedIds.isNotEmpty && idx < results.length) {
-        changed = _mergeSoldSavedListings(results[idx]) || changed;
-      }
-      if (_isLoggedIn) {
-        changed = await _loadMyShop() || changed;
-        changed = await _loadUserVerification() || changed;
-      }
-      if (changed) notifyListeners();
-    } catch (_) {
-      // Keep the current feed if offline.
-    } finally {
-      _isRefreshingListings = false;
+  /// Settings, banners and categories from the admin panel. Returns whether
+  /// anything changed.
+  Future<bool> _loadConfig() async {
+    final results = await Future.wait([
+      _api.get('/api/v1/settings/public'),
+      _api.get('/api/v1/banners'),
+      _api.get('/api/v1/categories'),
+    ]);
+    if (results.any((r) => !r.ok)) {
+      // Try again with the next refresh.
+      _lastConfigLoad = DateTime.fromMillisecondsSinceEpoch(0);
     }
+    final [settings, banners, categories] = [for (final r in results) r.data];
+    final signature = jsonEncode([settings, banners]);
+    var changed = signature != _configSignature;
+    _configSignature = signature;
+    if (results[0].ok && settings is Map<String, dynamic>) {
+      _applyRemoteSettings(settings);
+    }
+    if (results[1].ok && banners is Map<String, dynamic>) {
+      final parsed = (banners['banners'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(PromotionalBanner.fromJson)
+          .toList();
+      if (parsed.isNotEmpty) _banners = parsed;
+    }
+    if (results[2].ok && categories is List<dynamic>) {
+      changed =
+          MarketplaceCategories.applyServerCategories(categories) || changed;
+    }
+    return changed;
+  }
+
+  Future<void> _loadLocations() async {
+    final res = await _api.get('/api/v1/locations/provinces');
+    if (res.ok && res.data is List<dynamic>) {
+      PakistanLocations.mergeRemoteLocations(res.data as List<dynamic>);
+    }
+  }
+
+  Future<void> _loadBackendUserId() async {
+    if (!_isLoggedIn || _backendUserId != null) return;
+    final userId = _userId;
+    final res = await _api.get('/api/v1/users/me');
+    if (!_isLoggedIn || _userId != userId) return;
+    if (!res.ok || res.data is! Map<String, dynamic>) return;
+    final me = res.data as Map<String, dynamic>;
+    _setBackendUserId(
+      (me['id'] as String?) ??
+          ((me['user'] as Map<String, dynamic>?)?['id'] as String?) ??
+          '',
+    );
+  }
+
+  Future<void>? _listingsRefresh;
+  bool _refreshAgain = false;
+
+  /// Counts changes made on this phone. What was requested before such a
+  /// change is out of date, so it must not undo the change.
+  int _localChanges = 0;
+
+  /// Brings ads, shops, notifications and admin settings up to date without
+  /// restarting the app. The screens only rebuild when something changed.
+  Future<void> refreshListings() {
+    if (!BackendConfig.isApiEnabled) return Future.value();
+    final running = _listingsRefresh;
+    if (running != null) {
+      _refreshAgain = true;
+      return running;
+    }
+    return _listingsRefresh = _refreshUntilCurrent().whenComplete(
+      () => _listingsRefresh = null,
+    );
+  }
+
+  Future<void> _refreshUntilCurrent() async {
+    // Once more at most: the next regular refresh follows soon anyway.
+    for (var round = 0; round < 2; round++) {
+      _refreshAgain = false;
+      try {
+        await _refreshOnce();
+      } catch (_) {
+        // Keep the current feed if offline.
+        return;
+      }
+      if (!_refreshAgain) return;
+    }
+  }
+
+  /// Everything a refresh can change, to see whether it did.
+  String _feedSignature() => jsonEncode([
+        for (final e in _listings) e.toJson(),
+        for (final s in _shops) s.toJson(),
+        _shopRatings.toString(),
+        _savedIds.toList(),
+        _userVerificationStatus.name,
+        _userVerificationRejectionReason,
+        for (final n in _notifications) [n.id, n.isUnread],
+      ]);
+
+  Future<void> _refreshOnce() async {
+    final before = _feedSignature();
+    final changesAtStart = _localChanges;
+    final userId = _isLoggedIn ? _userId : null;
+    final loadConfig =
+        DateTime.now().difference(_lastConfigLoad) >= _configInterval;
+    if (loadConfig) _lastConfigLoad = DateTime.now();
+    final config = loadConfig ? _loadConfig() : Future.value(false);
+    final results = await Future.wait([
+      _api.get('/api/v1/listings?limit=50'),
+      _api.get('/api/v1/listings?showSold=true&limit=50'),
+      _api.get('/api/v1/shops'),
+      if (userId != null) ...[
+        _api.get('/api/v1/listings/my?limit=50'),
+        _api.get('/api/v1/favorites'),
+        _api.get('/api/v1/notifications'),
+      ],
+    ]);
+    final configChanged = await config;
+    if ((_isLoggedIn ? _userId : null) != userId) {
+      _refreshAgain = true;
+      return;
+    }
+    if (userId != null && await _leaveIfAccountRestricted(results[3])) return;
+    if (_localChanges == changesAtStart) {
+      _mergeRemoteListings(results[0]);
+      _mergeSoldListings(results[1]);
+      _mergePublicShops(results[2]);
+      if (userId != null) {
+        _mergeMyListings(results[3]);
+        _mergeFavoriteListings(results[4]);
+      }
+    } else {
+      _refreshAgain = true;
+    }
+    if (userId != null) {
+      _mergeNotifications(results[5]);
+      await _loadMyShop();
+      await _loadUserVerification();
+    }
+    if (configChanged || _feedSignature() != before) notifyListeners();
+  }
+
+  /// The admin suspended, blocked or deleted this account.
+  static bool _isAccountRestricted(ApiResponse res) =>
+      res.statusCode == 403 &&
+      (res.message ?? '').startsWith('This account ');
+
+  Future<bool> _leaveIfAccountRestricted(ApiResponse res) async {
+    if (!_isLoggedIn || !_isAccountRestricted(res)) return false;
+    await logout();
+    _alerts.add((title: 'You are signed out', body: res.message!));
+    notifyListeners();
+    return true;
+  }
+
+  final List<({String title, String body})> _alerts = [];
+  String? _notificationsLoadedFor;
+
+  /// What arrived since the last call and should pop up in the open app.
+  List<({String title, String body})> takeAlerts() {
+    final alerts = List.of(_alerts);
+    _alerts.clear();
+    return alerts;
+  }
+
+  void _mergeNotifications(ApiResponse res) {
+    if (!res.ok || res.data is! Map<String, dynamic>) return;
+    final items = ((res.data as Map<String, dynamic>)['items']
+                as List<dynamic>? ??
+            const [])
+        .whereType<Map<String, dynamic>>();
+    final known = {for (final n in _notifications) n.id: n};
+    final remote = [
+      for (final n in items)
+        if (n['id'] is String) _notificationFromBackendJson(n, known[n['id']]),
+    ];
+    // The ones from before the app was opened are only listed.
+    if (_notificationsLoadedFor == _userId) {
+      for (final n in remote.reversed) {
+        // New messages have their own popup.
+        if (n.isUnread &&
+            !known.containsKey(n.id) &&
+            n.kind != NotificationKind.message) {
+          _alerts.add((title: n.title, body: n.body));
+        }
+      }
+    }
+    _notificationsLoadedFor = _userId;
+    final remoteIds = remote.map((e) => e.id).toSet();
+    _notifications = [
+      ...remote,
+      ..._notifications.where((e) => !remoteIds.contains(e.id)),
+    ];
+  }
+
+  static AppNotification _notificationFromBackendJson(
+    Map<String, dynamic> n,
+    AppNotification? known,
+  ) {
+    final type = ((n['type'] as String?) ?? '').toUpperCase();
+    final createdAt = (n['createdAt'] as String?) ?? '';
+    return AppNotification(
+      id: n['id'] as String,
+      title: (n['title'] as String?) ?? 'Notification',
+      body: (n['body'] as String?) ?? '',
+      time: createdAt.length >= 10 ? createdAt.substring(0, 10) : 'Recent',
+      kind: type.contains('PAYMENT')
+          ? NotificationKind.payment
+          : type.contains('APPROVED')
+              ? NotificationKind.approved
+              : type.contains('REJECTED')
+                  ? NotificationKind.rejected
+                  : type.contains('MESSAGE')
+                      ? NotificationKind.message
+                      : NotificationKind.account,
+      isUnread: n['isRead'] != true && (known?.isUnread ?? true),
+    );
+  }
+
+  /// The feed holds only the newest ads, so a category loads its own.
+  Future<void> loadCategoryListings(String category, {bool sold = false}) async {
+    if (!BackendConfig.isApiEnabled) return;
+    final before = _feedSignature();
+    final changesAtStart = _localChanges;
+    final results = await Future.wait([
+      for (final slug in MarketplaceCategories.serverSlugsFor(category))
+        _api.get('/api/v1/listings', query: {
+          'categorySlug': slug,
+          'limit': '50',
+          if (sold) 'showSold': 'true',
+        }),
+    ]);
+    if (_localChanges != changesAtStart) return;
+    for (final res in results) {
+      _mergeListingItems(res);
+    }
+    if (_feedSignature() != before) notifyListeners();
+  }
+
+  /// Updates the ads in [res] and adds the ones this phone did not have.
+  void _mergeListingItems(ApiResponse res) {
+    if (!res.ok || res.data is! Map<String, dynamic>) return;
+    final items = ((res.data as Map<String, dynamic>)['items']
+                as List<dynamic>? ??
+            const [])
+        .whereType<Map<String, dynamic>>()
+        .map(_listingFromBackendJson)
+        .where((e) => e.id.isNotEmpty);
+    final byId = {for (final item in items) item.id: item};
+    final existingIds = _listings.map((e) => e.id).toSet();
+    _listings = [
+      for (final existing in _listings) byId[existing.id] ?? existing,
+      ...byId.values.where((e) => !existingIds.contains(e.id)),
+    ];
   }
 
   bool _mergeRemoteListings(ApiResponse res) {
@@ -599,6 +738,7 @@ class AppState extends ChangeNotifier {
             (!isWholeFeed ||
                 e.isShopOnly ||
                 e.id.startsWith('post_') ||
+                e.status == PostStatus.sold ||
                 _savedIds.contains(e.id) ||
                 (_isLoggedIn &&
                     e.effectiveOwnerId == _userId &&
@@ -1021,11 +1161,22 @@ class AppState extends ChangeNotifier {
           return _listingFromBackendJson(j).copyWith(ownerId: _userId);
         })
         .toList();
-    if (myRemote.isEmpty) return false;
+    final total =
+        ((data['pagination'] as Map<String, dynamic>?)?['total'] as num?)
+            ?.toInt();
+    // Own ads missing from the whole list were deleted, for example by an admin.
+    final isWholeList = total != null && total <= myRemote.length;
     final myById = {for (final item in myRemote) item.id: item};
     final existingIds = _listings.map((e) => e.id).toSet();
     _listings = [
-      for (final existing in _listings) myById[existing.id] ?? existing,
+      for (final existing in _listings)
+        if (myById[existing.id] case final updated?)
+          updated
+        else if (!isWholeList ||
+            existing.isShopOnly ||
+            existing.effectiveOwnerId != _userId ||
+            !_isOnServer(existing.id))
+          existing,
       ...myRemote.where((e) => !existingIds.contains(e.id)),
     ];
     return true;
@@ -1059,22 +1210,30 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
-  bool _mergeSoldSavedListings(ApiResponse res) {
-    if (!res.ok || res.data is! Map<String, dynamic>) return false;
+  void _mergeSoldListings(ApiResponse res) {
+    if (!res.ok || res.data is! Map<String, dynamic>) return;
     final data = res.data as Map<String, dynamic>;
-    final soldSaved = (data['items'] as List<dynamic>? ?? const [])
+    final ids = (data['items'] as List<dynamic>? ?? const [])
         .whereType<Map<String, dynamic>>()
-        .map(_listingFromBackendJson)
-        .where((e) => e.id.isNotEmpty && _savedIds.contains(e.id))
-        .toList();
-    if (soldSaved.isEmpty) return false;
-    final byId = {for (final item in soldSaved) item.id: item};
-    final existingIds = _listings.map((e) => e.id).toSet();
-    _listings = [
-      for (final existing in _listings) byId[existing.id] ?? existing,
-      ...soldSaved.where((e) => !existingIds.contains(e.id)),
-    ];
-    return true;
+        .map((e) => e['id'])
+        .toSet();
+    final total =
+        ((data['pagination'] as Map<String, dynamic>?)?['total'] as num?)
+            ?.toInt();
+    if (total != null && total <= ids.length) {
+      // Sold ads missing from the whole list were deleted.
+      _listings = [
+        for (final e in _listings)
+          if (ids.contains(e.id) ||
+              e.status != PostStatus.sold ||
+              e.isShopOnly ||
+              !_isOnServer(e.id) ||
+              _savedIds.contains(e.id) ||
+              (_isLoggedIn && e.effectiveOwnerId == _userId))
+            e,
+      ];
+    }
+    _mergeListingItems(res);
   }
 
   void _applyRemoteSettings(Map<String, dynamic> map) {
@@ -1202,7 +1361,8 @@ class AppState extends ChangeNotifier {
         : value;
   }
 
-  Future<void> _applyAuthenticatedUser(
+  /// Returns why the account may not be used, if an admin restricted it.
+  Future<String?> _applyAuthenticatedUser(
     AuthUserInfo user, {
     bool isNewAccount = false,
   }) async {
@@ -1248,6 +1408,10 @@ class AppState extends ChangeNotifier {
             if (isNewAccount && _userPhone.isNotEmpty) 'phone': _userPhone,
           },
         );
+        if (_isAccountRestricted(syncRes)) {
+          await logout();
+          return syncRes.message;
+        }
         if (syncRes.ok && syncRes.data is Map<String, dynamic>) {
           final dataMap = syncRes.data as Map<String, dynamic>;
           final userMap = dataMap['user'] as Map<String, dynamic>? ?? dataMap;
@@ -1260,6 +1424,7 @@ class AppState extends ChangeNotifier {
       } catch (_) {}
       unawaited(_registerForPush());
     }
+    return null;
   }
 
   Future<void> _adoptServerPhone(String? serverPhone) async {
@@ -1291,7 +1456,8 @@ class AppState extends ChangeNotifier {
       password: password,
     );
     if (res.success && res.user != null) {
-      await _applyAuthenticatedUser(res.user!);
+      final refusal = await _applyAuthenticatedUser(res.user!);
+      if (refusal != null) return AuthActionResult.fail(refusal);
       notifyListeners();
     }
     return res;
@@ -1310,7 +1476,8 @@ class AppState extends ChangeNotifier {
       password: password,
     );
     if (res.success && res.user != null) {
-      await _applyAuthenticatedUser(res.user!, isNewAccount: true);
+      final refusal = await _applyAuthenticatedUser(res.user!, isNewAccount: true);
+      if (refusal != null) return AuthActionResult.fail(refusal);
       notifyListeners();
     }
     return res;
@@ -1319,7 +1486,8 @@ class AppState extends ChangeNotifier {
   Future<AuthActionResult> signInWithGoogle() async {
     final res = await _authService.signInWithGoogle();
     if (res.success && res.user != null) {
-      await _applyAuthenticatedUser(res.user!);
+      final refusal = await _applyAuthenticatedUser(res.user!);
+      if (refusal != null) return AuthActionResult.fail(refusal);
       notifyListeners();
     }
     return res;
@@ -1428,6 +1596,10 @@ class AppState extends ChangeNotifier {
     _guestScrollPromptShown = false;
     // The next account on this phone must not see this account's chats.
     _chats = [];
+    _notifications =
+        _notifications.where((n) => !_isOnServer(n.id)).toList();
+    _notificationsLoadedFor = null;
+    _localChanges++;
     _followedShopIds.clear();
     _userVerificationStatus = ShopVerificationStatus.notSubmitted;
     _userVerificationRejectionReason = null;
@@ -1720,6 +1892,7 @@ class AppState extends ChangeNotifier {
   }
 
   void toggleSaved(String id) {
+    _localChanges++;
     if (_savedIds.contains(id)) {
       _savedIds.remove(id);
     } else {
@@ -1798,6 +1971,8 @@ class AppState extends ChangeNotifier {
   List<ListingItem> searchListings({
     required String query,
     String category = 'All',
+    String? subcategory,
+    DateTime? postedAfter,
     bool showSold = false,
     String? province,
     String? district,
@@ -1821,6 +1996,14 @@ class AppState extends ChangeNotifier {
       if (category != 'All' &&
           MarketplaceCategories.normalizeCategory(item.category) !=
               MarketplaceCategories.normalizeCategory(category)) {
+        return false;
+      }
+      if (subcategory != null &&
+          _subcategoryKey(item.subcategory) != _subcategoryKey(subcategory)) {
+        return false;
+      }
+      if (postedAfter != null &&
+          item.createdAtMs < postedAfter.millisecondsSinceEpoch) {
         return false;
       }
       if (province != null &&
@@ -2740,6 +2923,7 @@ class AppState extends ChangeNotifier {
   }
 
   void _persistCustomListings() {
+    _localChanges++;
     final custom = _listings
         .where((e) => e.id.startsWith('post_') || e.id.startsWith('shop_prod_'))
         .toList();
@@ -2766,8 +2950,26 @@ class AppState extends ChangeNotifier {
     return const BackendActionResult(success: true);
   }
 
-  BackendActionResult markAsSold(String id) {
-    final item = _listings.where((e) => e.id == id).firstOrNull;
+  Future<BackendActionResult> markAsSold(String id) =>
+      _changeOwnPost(id, action: 'sold', status: PostStatus.sold);
+
+  Future<BackendActionResult> pausePost(String id) =>
+      _changeOwnPost(id, action: 'pause', status: PostStatus.deactivated);
+
+  Future<BackendActionResult> resumePost(String id) =>
+      _changeOwnPost(id, action: 'resume', status: PostStatus.active);
+
+  static const _noConnection =
+      'No internet connection. Please check it and try again.';
+
+  /// Changes an ad on the server first and then shows what the server saved.
+  /// [status] is used for ads that are only on this phone.
+  Future<BackendActionResult> _changeOwnPost(
+    String id, {
+    required String action,
+    required PostStatus status,
+  }) async {
+    final item = listingById(id);
     if (item == null) {
       return const BackendActionResult(success: false, errorKey: 'not_found');
     }
@@ -2777,62 +2979,27 @@ class AppState extends ChangeNotifier {
       currentUserId: _userId,
     );
     if (!auth.success) return auth;
-    _listings = _listings
-        .map((e) => e.id == id ? e.copyWith(status: PostStatus.sold) : e)
-        .toList();
+    var updated = item.copyWith(status: status);
+    if (BackendConfig.isApiEnabled && _isOnServer(id)) {
+      final res = await _api.patch('/api/v1/listings/$id/$action');
+      _localChanges++;
+      if (!res.ok || res.data is! Map<String, dynamic>) {
+        // The ad may have changed meanwhile, for example by an admin.
+        unawaited(refreshListings());
+        return BackendActionResult(
+          success: false,
+          errorKey: res.statusCode == 0
+              ? _noConnection
+              : (res.message ?? 'Please try again.'),
+        );
+      }
+      updated = _listingFromBackendJson(res.data as Map<String, dynamic>)
+          .copyWith(ownerId: _userId);
+    }
+    _listings = [for (final e in _listings) e.id == id ? updated : e];
     _persistCustomListings();
     notifyListeners();
-    _syncListingActionToBackend(id, 'sold');
     return const BackendActionResult(success: true);
-  }
-
-  BackendActionResult deactivatePost(String id) {
-    final item = _listings.where((e) => e.id == id).firstOrNull;
-    if (item == null) {
-      return const BackendActionResult(success: false, errorKey: 'not_found');
-    }
-    final auth = _backend.verifyOwnership(
-      item: item,
-      isLoggedIn: _isLoggedIn,
-      currentUserId: _userId,
-    );
-    if (!auth.success) return auth;
-    _listings = _listings
-        .map((e) => e.id == id ? e.copyWith(status: PostStatus.deactivated) : e)
-        .toList();
-    _persistCustomListings();
-    notifyListeners();
-    _syncListingActionToBackend(id, 'pause');
-    return const BackendActionResult(success: true);
-  }
-
-  BackendActionResult activatePost(String id) {
-    final item = _listings.where((e) => e.id == id).firstOrNull;
-    if (item == null) {
-      return const BackendActionResult(success: false, errorKey: 'not_found');
-    }
-    final auth = _backend.verifyOwnership(
-      item: item,
-      isLoggedIn: _isLoggedIn,
-      currentUserId: _userId,
-    );
-    if (!auth.success) return auth;
-    _listings = _listings
-        .map((e) => e.id == id ? e.copyWith(status: PostStatus.active) : e)
-        .toList();
-    _persistCustomListings();
-    notifyListeners();
-    _syncListingActionToBackend(id, 'resume');
-    return const BackendActionResult(success: true);
-  }
-
-  Future<void> _syncListingActionToBackend(String id, String action) async {
-    if (!BackendConfig.isApiEnabled || id.isEmpty) return;
-    try {
-      await _api.patch('/api/v1/listings/$id/$action');
-    } catch (_) {
-      // Keep optimistic local state if offline or temporary local ID.
-    }
   }
 
   // ---------------------------------------------------------------------------
@@ -3058,8 +3225,8 @@ class AppState extends ChangeNotifier {
     return const BackendActionResult(success: true);
   }
 
-  BackendActionResult deletePost(String id) {
-    final item = _listings.where((e) => e.id == id).firstOrNull;
+  Future<BackendActionResult> deletePost(String id) async {
+    final item = listingById(id);
     if (item == null) {
       return const BackendActionResult(success: false, errorKey: 'not_found');
     }
@@ -3069,28 +3236,27 @@ class AppState extends ChangeNotifier {
       currentUserId: _userId,
     );
     if (!auth.success) return auth;
+    if (BackendConfig.isApiEnabled && _isOnServer(id)) {
+      final res = await _api.delete(
+        item.isShopOnly && (item.shopId ?? '').isNotEmpty
+            ? '/api/v1/shops/${item.shopId}/products/$id'
+            : '/api/v1/listings/$id',
+      );
+      if (!res.ok && res.statusCode != 404) {
+        return BackendActionResult(
+          success: false,
+          errorKey: res.statusCode == 0
+              ? _noConnection
+              : (res.message ?? 'Please try again.'),
+        );
+      }
+    }
     _listings = _listings.where((e) => e.id != id).toList();
     _savedIds.remove(id);
     _recentlyViewedIds.remove(id);
     _persistCustomListings();
     notifyListeners();
-    _syncDeleteListingToBackend(item);
     return const BackendActionResult(success: true);
-  }
-
-  Future<void> _syncDeleteListingToBackend(ListingItem item) async {
-    if (!BackendConfig.isApiEnabled || item.id.isEmpty) return;
-    try {
-      if (item.visibility == ListingVisibility.shopOnly &&
-          item.shopId != null &&
-          item.shopId!.isNotEmpty) {
-        await _api.delete('/api/v1/shops/${item.shopId}/products/${item.id}');
-      } else {
-        await _api.delete('/api/v1/listings/${item.id}');
-      }
-    } catch (_) {
-      // Keep optimistic local deletion if offline or temporary local ID.
-    }
   }
 
   Future<void> blockUser({
@@ -3461,6 +3627,13 @@ class AppState extends ChangeNotifier {
   }
 
   void markAllNotificationsRead() {
+    if (BackendConfig.isApiEnabled && _isLoggedIn) {
+      for (final n in _notifications) {
+        if (n.isUnread && _isOnServer(n.id)) {
+          unawaited(_api.patch('/api/v1/notifications/${n.id}/read'));
+        }
+      }
+    }
     _notifications =
         _notifications.map((n) => n.copyWith(isUnread: false)).toList();
     notifyListeners();
@@ -3542,6 +3715,9 @@ class AppState extends ChangeNotifier {
         _ => PostStatus.active,
       },
       viewsCount: (j['viewsCount'] as num?)?.toInt() ?? 0,
+      rejectionReason: j['rejectionReason'] as String?,
+      rejectedByAdmin: j['rejectedByAdmin'] == true,
+      pausedByAdmin: j['pausedByAdmin'] == true,
     );
   }
 

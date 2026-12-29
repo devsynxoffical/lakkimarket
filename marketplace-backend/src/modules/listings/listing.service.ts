@@ -6,6 +6,7 @@ import {
   Prisma,
   PrismaClient,
   RoleName,
+  UserStatus,
 } from '@prisma/client';
 import { isSamplePhone } from '../../utils/sample_phone';
 import { AppError } from '../../middleware/error_handler';
@@ -13,7 +14,11 @@ import {
   getMonetizationConfig,
   hasPaidActiveShopSubscription,
 } from '../../utils/payment_receipt';
-import { reviewStatusAfterSellerEdit } from './listing_review';
+import {
+  isRejectedByAdmin,
+  rejectionReasons,
+  reviewStatusAfterSellerEdit,
+} from './listing_review';
 import {
   CreateListingInput,
   MyListingsQuery,
@@ -31,6 +36,7 @@ export const listingInclude = {
       name: true,
       avatarUrl: true,
       isVerified: true,
+      status: true,
       createdAt: true,
     },
   },
@@ -103,6 +109,11 @@ export interface ListingDto {
   videoDurationSeconds: number | null;
   announcementColor: number | null;
   viewsCount: number;
+  /** Set on the seller's own ads. */
+  rejectionReason: string | null;
+  /** The seller has to publish a new ad. */
+  rejectedByAdmin: boolean;
+  pausedByAdmin: boolean;
   expiresAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -163,6 +174,10 @@ export function toListingDto(
     videoDurationSeconds: listing.videoDurationSeconds,
     announcementColor: listing.announcementColor,
     viewsCount: listing.viewsCount,
+    rejectionReason: null,
+    rejectedByAdmin: isRejectedByAdmin(listing),
+    pausedByAdmin:
+      listing.status === ListingStatus.PAUSED && listing.pausedByAdmin,
     expiresAt: listing.expiresAt ? listing.expiresAt.toISOString() : null,
     createdAt: listing.createdAt.toISOString(),
     updatedAt: listing.updatedAt.toISOString(),
@@ -259,6 +274,18 @@ export async function validateCategoryRefs(
 function isWildcardFilter(value: string | undefined, wildcards: string[]): boolean {
   if (!value) return true;
   return wildcards.includes(value.trim().toLowerCase());
+}
+
+/** Ads as their own seller sees them, with the reason of a rejection. */
+export async function toOwnerListingDtos(
+  prisma: PrismaClient,
+  listings: ListingWithRelations[],
+): Promise<ListingDto[]> {
+  const reasons = await rejectionReasons(prisma, listings);
+  return listings.map((listing) => ({
+    ...toListingDto(listing),
+    rejectionReason: reasons.get(listing.id) ?? null,
+  }));
 }
 
 export class ListingService {
@@ -528,6 +555,8 @@ export class ListingService {
       deletedAt: null,
       visibility: ListingVisibility.MARKETPLACE,
       status: query.showSold ? ListingStatus.SOLD : ListingStatus.APPROVED,
+      // Ads of suspended and blocked people are hidden until they are back.
+      seller: { status: UserStatus.ACTIVE },
       ...(blockedSellerIds.length > 0
         ? { sellerId: { notIn: blockedSellerIds } }
         : {}),
@@ -619,7 +648,7 @@ export class ListingService {
     ]);
 
     return {
-      items: items.map((item) => toListingDto(item)),
+      items: await toOwnerListingDtos(this.prisma, items),
       pagination: {
         page: query.page,
         limit: query.limit,
@@ -702,8 +731,9 @@ export class ListingService {
       ),
     );
     const isPubliclyVisible =
-      listing.status === ListingStatus.APPROVED ||
-      listing.status === ListingStatus.SOLD;
+      (listing.status === ListingStatus.APPROVED ||
+        listing.status === ListingStatus.SOLD) &&
+      listing.seller.status === UserStatus.ACTIVE;
 
     if (!isPubliclyVisible && !isOwner && !isStaff) {
       throw new AppError(404, 'Listing not found');
@@ -737,7 +767,9 @@ export class ListingService {
       listing,
       isFavorited ? new Set([listing.id]) : undefined,
     );
-    return isOwner || isStaff ? dto : hideContactNumbers(dto);
+    if (!isOwner && !isStaff) return hideContactNumbers(dto);
+    const reasons = await rejectionReasons(this.prisma, [listing]);
+    return { ...dto, rejectionReason: reasons.get(listing.id) ?? null };
   }
 
   private async getOwnedListingOrThrow(listingId: string, actorUserId: string) {
@@ -907,6 +939,43 @@ export class ListingService {
     return toListingDto(updated);
   }
 
+  /**
+   * Changes the status only while it is still [from], so it cannot undo what
+   * an admin or the automatic check did at the same moment.
+   */
+  private async changeOwnStatus(
+    listing: { id: string; sellerId: string; status: ListingStatus },
+    status: ListingStatus,
+    data: Prisma.ListingUpdateManyMutationInput,
+    reason: string,
+  ): Promise<ListingDto> {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.listing.updateMany({
+        where: { id: listing.id, status: listing.status },
+        data: { ...data, status },
+      });
+      if (count === 0) {
+        throw new AppError(409, 'This ad was just changed. Please try again');
+      }
+      await tx.moderationHistory.create({
+        data: {
+          moderatorId: listing.sellerId,
+          targetType: 'LISTING',
+          targetId: listing.id,
+          previousStatus: listing.status,
+          newStatus: status,
+          reason,
+        },
+      });
+    });
+    return toListingDto(
+      await this.prisma.listing.findUniqueOrThrow({
+        where: { id: listing.id },
+        include: listingInclude,
+      }),
+    );
+  }
+
   async pauseListing(listingId: string, actorUserId: string) {
     const existing = await this.getOwnedListingOrThrow(listingId, actorUserId);
     if (
@@ -918,13 +987,12 @@ export class ListingService {
         `Cannot pause a listing with status ${existing.status}`,
       );
     }
-
-    const updated = await this.prisma.listing.update({
-      where: { id: listingId },
-      data: { status: ListingStatus.PAUSED },
-      include: listingInclude,
-    });
-    return toListingDto(updated);
+    return this.changeOwnStatus(
+      existing,
+      ListingStatus.PAUSED,
+      { pausedFrom: existing.status, pausedByAdmin: false },
+      'Seller paused the ad',
+    );
   }
 
   async resumeListing(listingId: string, actorUserId: string) {
@@ -938,27 +1006,39 @@ export class ListingService {
         `Only PAUSED or EXPIRED listings can be resumed (current: ${existing.status})`,
       );
     }
+    if (existing.status === ListingStatus.PAUSED && existing.pausedByAdmin) {
+      throw new AppError(
+        403,
+        'An admin paused this ad. Please contact support to resume it',
+      );
+    }
 
     const moderation = await this.getModerationConfig();
     const shouldRefreshExpiry =
       existing.status === ListingStatus.EXPIRED ||
       !existing.expiresAt ||
       existing.expiresAt <= new Date();
-    const nextExpiresAt = shouldRefreshExpiry
-      ? new Date(Date.now() + moderation.defaultExpiryDays * 24 * 60 * 60 * 1000)
-      : existing.expiresAt;
-
-    const updated = await this.prisma.listing.update({
-      where: { id: listingId },
-      data: {
-        status: moderation.autoApprove
-          ? ListingStatus.APPROVED
-          : ListingStatus.PENDING,
-        expiresAt: nextExpiresAt,
+    // An ad that was live and has not changed needs no second review.
+    const wasLive =
+      existing.status === ListingStatus.PAUSED &&
+      existing.pausedFrom === ListingStatus.APPROVED;
+    return this.changeOwnStatus(
+      existing,
+      wasLive || moderation.autoApprove
+        ? ListingStatus.APPROVED
+        : ListingStatus.PENDING,
+      {
+        pausedFrom: null,
+        ...(shouldRefreshExpiry
+          ? {
+              expiresAt: new Date(
+                Date.now() + moderation.defaultExpiryDays * 24 * 60 * 60 * 1000,
+              ),
+            }
+          : {}),
       },
-      include: listingInclude,
-    });
-    return toListingDto(updated);
+      'Seller resumed the ad',
+    );
   }
 
   async markAsSold(listingId: string, actorUserId: string) {
@@ -972,13 +1052,12 @@ export class ListingService {
         `Cannot mark listing with status ${existing.status} as SOLD`,
       );
     }
-
-    const updated = await this.prisma.listing.update({
-      where: { id: listingId },
-      data: { status: ListingStatus.SOLD },
-      include: listingInclude,
-    });
-    return toListingDto(updated);
+    return this.changeOwnStatus(
+      existing,
+      ListingStatus.SOLD,
+      { pausedFrom: null, pausedByAdmin: false, isFeatured: false },
+      'Seller marked the ad as sold',
+    );
   }
 
   async deleteListing(listingId: string, actorUserId: string) {

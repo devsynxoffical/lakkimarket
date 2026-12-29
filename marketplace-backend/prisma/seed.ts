@@ -316,11 +316,12 @@ async function main() {
   }
 
   // 2. Categories & Subcategories
+  // Existing ones stay as the admin set them up.
   for (let i = 0; i < CATEGORIES.length; i++) {
     const cat = CATEGORIES[i];
     const parent = await prisma.category.upsert({
       where: { slug: cat.slug },
-      update: { name: cat.name, iconName: cat.iconName, sortOrder: i },
+      update: {},
       create: {
         name: cat.name,
         slug: cat.slug,
@@ -333,12 +334,7 @@ async function main() {
       const sub = cat.subcategories[j];
       await prisma.category.upsert({
         where: { slug: sub.slug },
-        update: {
-          name: sub.name,
-          iconName: sub.iconName,
-          parentId: parent.id,
-          sortOrder: j,
-        },
+        update: {},
         create: {
           name: sub.name,
           slug: sub.slug,

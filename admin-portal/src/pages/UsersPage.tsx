@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   BadgeCheck,
   Ban,
@@ -16,6 +16,8 @@ import {
 import { adminApi } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
+import { useLiveData, useDebounced } from '../hooks/useLiveData';
+import { RestrictUserModal } from '../components/ModerationModals';
 import { useToast } from '../context/ToastContext';
 import type { AdminUser, RoleName } from '../types/admin';
 import { Button, Card, Modal, PageShell, StatusBadge } from '../components/ui';
@@ -32,7 +34,6 @@ export function UsersPage() {
   const { isUrdu } = usePreferences();
   const { notify } = useToast();
   const [items, setItems] = useState<AdminUser[]>([]);
-  const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState('');
   const [q, setQ] = useState('');
   const [activeTab, setActiveTab] = useState<'ALL' | 'CUSTOMERS' | 'ADMINS'>('ALL');
@@ -42,6 +43,7 @@ export function UsersPage() {
   const [usedAds, setUsedAds] = useState('0');
   const [isVerified, setIsVerified] = useState(false);
 
+  const [restrictTarget, setRestrictTarget] = useState<AdminUser | null>(null);
   const [roleTarget, setRoleTarget] = useState<AdminUser | null>(null);
   const [selectedRoles, setSelectedRoles] = useState<RoleName[]>([]);
 
@@ -113,23 +115,15 @@ export function UsersPage() {
     return items;
   }, [items, activeTab]);
 
-  const load = async () => {
-    setLoading(true);
-    try {
-      const res = await adminApi.listUsers({ status, q, limit: 50 });
-      setItems(res.items);
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to load users', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const search = useDebounced(q);
+  const { loading, reload: load } = useLiveData(
+    () => adminApi.listUsers({ status, q: search, limit: 50 }),
+    (res) => setItems(res.items),
+    [status, search],
+    'Failed to load users',
+  );
 
-  useEffect(() => {
-    void load();
-  }, [status]);
-
-  const handleStatus = async (id: string, nextStatus: 'ACTIVE' | 'SUSPENDED' | 'BLOCKED') => {
+  const handleStatus = async (id: string, nextStatus: 'ACTIVE') => {
     try {
       await adminApi.updateUserStatus(id, { status: nextStatus });
       notify(`User status set to ${nextStatus}`, 'success');
@@ -164,17 +158,6 @@ export function UsersPage() {
       void load();
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Role update failed', 'error');
-    }
-  };
-
-  const handleDelete = async (id: string) => {
-    if (!confirm('Soft-delete this user and pause their ads & shop?')) return;
-    try {
-      await adminApi.deleteUser(id);
-      notify('User deleted', 'info');
-      void load();
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Delete failed', 'error');
     }
   };
 
@@ -250,7 +233,6 @@ export function UsersPage() {
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && void load()}
               placeholder="Search name, email, or phone..."
               className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#176b45]"
             />
@@ -360,8 +342,8 @@ export function UsersPage() {
                               </button>
                             ) : (
                               <button
-                                onClick={() => handleStatus(u.id, 'SUSPENDED')}
-                                title="Suspend"
+                                onClick={() => setRestrictTarget(u)}
+                                title="Block or Delete User"
                                 className="p-1.5 rounded-lg text-[#c81010] hover:bg-red-50 cursor-pointer"
                               >
                                 <Ban className="w-4 h-4" />
@@ -391,13 +373,15 @@ export function UsersPage() {
                                 <Shield className="w-4 h-4" />
                               </button>
                             )}
-                            <button
-                              onClick={() => handleDelete(u.id)}
-                              title="Delete User"
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-[#c81010] hover:bg-red-50 cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            {u.status !== 'ACTIVE' && (
+                              <button
+                                onClick={() => setRestrictTarget(u)}
+                                title="Delete User"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-[#c81010] hover:bg-red-50 cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
                           </>
                         )}
                       </div>
@@ -626,6 +610,11 @@ export function UsersPage() {
           </div>
         </form>
       </Modal>
+      <RestrictUserModal
+        user={restrictTarget}
+        onClose={() => setRestrictTarget(null)}
+        onDone={() => void load()}
+      />
     </PageShell>
   );
 }

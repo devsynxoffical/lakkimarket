@@ -209,11 +209,11 @@ void main() {
       await state.signIn(name: 'Tariq Mahmood');
 
       // Tariq owns 'cg125'; Bilal Khan owns 'tractor'
-      final unauthorized = state.deletePost('tractor');
+      final unauthorized = await state.deletePost('tractor');
       expect(unauthorized.success, isFalse);
       expect(unauthorized.errorKey, 'unauthorized_listing_action');
 
-      final soldRes = state.markAsSold('cg125');
+      final soldRes = await state.markAsSold('cg125');
       expect(soldRes.success, isTrue);
       expect(state.activeListings.any((e) => e.id == 'cg125'), isFalse);
       expect(state.soldListings.any((e) => e.id == 'cg125'), isTrue);

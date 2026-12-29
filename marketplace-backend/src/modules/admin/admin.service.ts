@@ -25,7 +25,10 @@ import {
   getMonetizationConfig,
   hasPaidActiveShopSubscription,
 } from '../../utils/payment_receipt';
-import { wasListingApprovedBefore } from '../listings/listing_review';
+import {
+  assertCanModerate,
+  wasListingApprovedBefore,
+} from '../listings/listing_review';
 import { NotificationService } from '../notifications/notification.service';
 import {
   AdminCreateUserInput,
@@ -55,6 +58,12 @@ import {
 
 const uuidRegex =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isRecordNotFound(err: unknown): boolean {
+  return (
+    err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025'
+  );
+}
 
 export class AdminService {
   private readonly notifications: NotificationService;
@@ -723,18 +732,29 @@ export class AdminService {
       );
       return true;
     } catch (err) {
-      if (
-        err instanceof Prisma.PrismaClientKnownRequestError &&
-        err.code === 'P2025'
-      ) {
-        return false;
-      }
+      if (isRecordNotFound(err)) return false;
       throw err;
     }
   }
 
   /** [moderatorId] is null for the automatic check. */
   async moderateListing(
+    listingId: string,
+    moderatorId: string | null,
+    input: ModerateListingInput,
+    checked?: { status: ListingStatus; updatedAt: Date },
+  ) {
+    try {
+      return await this.applyModeration(listingId, moderatorId, input, checked);
+    } catch (err) {
+      if (moderatorId && isRecordNotFound(err)) {
+        throw new AppError(409, 'This ad was just changed. Please try again');
+      }
+      throw err;
+    }
+  }
+
+  private async applyModeration(
     listingId: string,
     moderatorId: string | null,
     input: ModerateListingInput,
@@ -754,29 +774,23 @@ export class AdminService {
           status: true,
           visibility: true,
           deletedAt: true,
+          autoReviewNote: true,
+          pausedFrom: true,
+          pausedByAdmin: true,
         },
       });
 
       if (!existing || existing.deletedAt !== null) {
         throw new AppError(404, 'Listing not found');
       }
-
-      if (
-        existing.status === ListingStatus.PENDING_PAYMENT &&
-        input.status === ListingStatus.APPROVED
-      ) {
-        throw new AppError(
-          409,
-          'Paid advertisement cannot be approved before payment verification',
-        );
-      }
+      assertCanModerate(existing, input.status);
 
       const updated = await tx.listing.update({
         where: {
           id: listingId,
-          ...(checked
-            ? { status: checked.status, updatedAt: checked.updatedAt }
-            : {}),
+          // Fails when someone else changed the ad in the meantime.
+          status: checked?.status ?? existing.status,
+          ...(checked ? { updatedAt: checked.updatedAt } : {}),
         },
         data: {
           status: input.status,
@@ -785,6 +799,9 @@ export class AdminService {
             !moderatorId && input.status === ListingStatus.REJECTED
               ? (input.reason ?? null)
               : null,
+          pausedByAdmin: input.status === ListingStatus.PAUSED,
+          pausedFrom:
+            input.status === ListingStatus.PAUSED ? existing.status : null,
         },
       });
 
@@ -836,27 +853,30 @@ export class AdminService {
         });
       }
 
-      if (
-        input.status === ListingStatus.APPROVED ||
-        input.status === ListingStatus.REJECTED
-      ) {
+      const reason = input.reason ? ` Reason: ${input.reason}` : '';
+      const notice =
+        input.status === ListingStatus.APPROVED
+          ? {
+              type: NotificationType.LISTING_APPROVED,
+              title: 'Listing Approved',
+              body: `Your listing "${existing.title}" is now live.`,
+            }
+          : input.status === ListingStatus.REJECTED
+            ? {
+                type: NotificationType.LISTING_REJECTED,
+                title: 'Listing Rejected',
+                body: `Your listing "${existing.title}" was rejected.${reason}`,
+              }
+            : input.status === ListingStatus.PAUSED
+              ? {
+                  type: NotificationType.LISTING_REJECTED,
+                  title: 'Listing Paused',
+                  body: `Your listing "${existing.title}" was paused by an admin.${reason}`,
+                }
+              : null;
+      if (notice) {
         await tx.notification.create({
-          data: {
-            userId: existing.sellerId,
-            type:
-              input.status === ListingStatus.APPROVED
-                ? NotificationType.LISTING_APPROVED
-                : NotificationType.LISTING_REJECTED,
-            title:
-              input.status === ListingStatus.APPROVED
-                ? 'Listing Approved'
-                : 'Listing Rejected',
-            body:
-              input.status === ListingStatus.APPROVED
-                ? `Your listing "${existing.title}" is now live.`
-                : `Your listing "${existing.title}" was rejected.${input.reason ? ` Reason: ${input.reason}` : ''}`,
-            data: { listingId },
-          },
+          data: { userId: existing.sellerId, ...notice, data: { listingId } },
         });
       }
 
@@ -1515,7 +1535,15 @@ export class AdminService {
         take: query.limit,
         include: {
           reporter: { select: { id: true, name: true } },
-          listing: { select: { id: true, title: true, status: true } },
+          listing: {
+            select: {
+              id: true,
+              title: true,
+              status: true,
+              deletedAt: true,
+              seller: { select: { id: true, name: true, status: true } },
+            },
+          },
         },
       }),
       this.prisma.listingReport.count({ where }),
@@ -1655,7 +1683,15 @@ export class AdminService {
         take: query.limit,
         include: {
           reporter: { select: { id: true, name: true } },
-          shop: { select: { id: true, name: true, city: true, approvalStatus: true } },
+          shop: {
+            select: {
+              id: true,
+              name: true,
+              city: true,
+              approvalStatus: true,
+              owner: { select: { id: true, name: true, status: true } },
+            },
+          },
         },
       }),
       this.prisma.shopReport.count({ where }),
@@ -2120,11 +2156,15 @@ export class AdminService {
 
       if (payment.purpose === PaymentPurpose.PAID_AD && payment.listingId) {
         if (input.status === PaymentStatus.VERIFIED) {
-          await tx.listing.update({
-            where: { id: payment.listingId },
+          const { count } = await tx.listing.updateMany({
+            where: {
+              id: payment.listingId,
+              status: ListingStatus.PENDING_PAYMENT,
+            },
             data: { status: ListingStatus.APPROVED },
           });
-          await tx.notification.create({
+          // An ad that was rejected in the meantime stays rejected.
+          if (count > 0) await tx.notification.create({
             data: {
               userId: payment.userId,
               type: NotificationType.LISTING_APPROVED,
@@ -2134,10 +2174,27 @@ export class AdminService {
             },
           });
         } else if (input.status === PaymentStatus.REJECTED) {
-          await tx.listing.update({
-            where: { id: payment.listingId },
+          const { count } = await tx.listing.updateMany({
+            where: {
+              id: payment.listingId,
+              status: ListingStatus.PENDING_PAYMENT,
+            },
             data: { status: ListingStatus.REJECTED },
           });
+          if (count > 0) {
+            await tx.moderationHistory.create({
+              data: {
+                moderatorId: adminId,
+                targetType: 'LISTING',
+                targetId: payment.listingId,
+                previousStatus: ListingStatus.PENDING_PAYMENT,
+                newStatus: ListingStatus.REJECTED,
+                reason: input.note
+                  ? `Payment rejected: ${input.note}`
+                  : 'Payment rejected',
+              },
+            });
+          }
           await tx.notification.create({
             data: {
               userId: payment.userId,

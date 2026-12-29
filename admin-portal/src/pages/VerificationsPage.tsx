@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BadgeCheck, ShieldAlert, Store, UserCheck, XCircle } from 'lucide-react';
 import { adminApi } from '../lib/api';
+import { useLiveData } from '../hooks/useLiveData';
 import { useToast } from '../context/ToastContext';
 import type { AdminVerificationItem } from '../types/admin';
 import { Button, Card, Modal, PageShell, StatusBadge } from '../components/ui';
@@ -76,28 +77,18 @@ export function VerificationsPage() {
   const [tab, setTab] = useState<'shops' | 'users'>('shops');
   const [status, setStatus] = useState('PENDING');
   const [items, setItems] = useState<AdminVerificationItem[]>([]);
-  const [loading, setLoading] = useState(true);
   const [rejectItem, setRejectItem] = useState<AdminVerificationItem | null>(null);
   const [reason, setReason] = useState('');
 
-  const load = async () => {
-    setLoading(true);
-    try {
-      const res =
-        tab === 'shops'
-          ? await adminApi.listShopVerifications({ status: status || undefined })
-          : await adminApi.listUserVerifications({ status: status || undefined });
-      setItems(res.items);
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to load verification queue', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void load();
-  }, [tab, status]);
+  const { loading, reload: load } = useLiveData(
+    () =>
+      tab === 'shops'
+        ? adminApi.listShopVerifications({ status: status || undefined })
+        : adminApi.listUserVerifications({ status: status || undefined }),
+    (res) => setItems(res.items),
+    [tab, status],
+    'Failed to load verification queue',
+  );
 
   const handleReview = async (
     item: AdminVerificationItem,

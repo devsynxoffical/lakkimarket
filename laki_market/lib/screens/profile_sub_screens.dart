@@ -10,6 +10,7 @@ import '../models/marketplace_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ad_actions.dart';
 import '../widgets/auth_widgets.dart';
 import '../widgets/main_widgets.dart';
 import 'create_post_screen.dart';
@@ -33,7 +34,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
     'Active',
     'Pending Payment',
     'Pending Approval',
-    'Deactivated',
+    'Paused',
     'Expired',
     'Draft',
     'Rejected',
@@ -44,7 +45,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
         'Active' => status == PostStatus.active,
         'Pending Payment' => status == PostStatus.pendingPayment,
         'Pending Approval' => status == PostStatus.pendingApproval,
-        'Deactivated' => status == PostStatus.deactivated,
+        'Paused' => status == PostStatus.deactivated,
         'Expired' => status == PostStatus.expired,
         'Draft' => status == PostStatus.draft,
         'Rejected' => status == PostStatus.rejected,
@@ -195,46 +196,6 @@ class _MyPostCard extends StatelessWidget {
     );
   }
 
-  void _confirmDelete(BuildContext context, AppState state) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: Theme.of(dialogContext).cardColor,
-        title: Text(
-          'Delete Post?',
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            color: Theme.of(dialogContext).colorScheme.onSurface,
-          ),
-        ),
-        content: Text(
-          'Are you sure you want to delete "${item.title}"?',
-          style: TextStyle(
-            color: Theme.of(dialogContext).colorScheme.onSurfaceVariant,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              state.deletePost(item.id);
-              Navigator.of(dialogContext).pop();
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.accentRed,
-              foregroundColor: AppColors.white,
-              minimumSize: const Size(96, 40),
-            ),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -261,7 +222,7 @@ class _MyPostCard extends StatelessWidget {
           Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       PostStatus.deactivated => (
-          'Deactivated',
+          item.pausedByAdmin ? 'Paused by admin' : 'Paused',
           Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.10),
           Theme.of(context).colorScheme.onSurfaceVariant,
         ),
@@ -388,8 +349,6 @@ class _MyPostCard extends StatelessWidget {
                                 _MyPostMoreMenu(
                                   item: item,
                                   onEdit: () => _openEditScreen(context),
-                                  onDelete: () =>
-                                      _confirmDelete(context, state),
                                 ),
                               ],
                             )
@@ -397,7 +356,6 @@ class _MyPostCard extends StatelessWidget {
                             _MyPostMoreMenu(
                               item: item,
                               onEdit: () => _openEditScreen(context),
-                              onDelete: () => _confirmDelete(context, state),
                             ),
                         ],
                       ),
@@ -425,15 +383,6 @@ class _MyPostCard extends StatelessWidget {
                       else if (item.status == PostStatus.expired)
                         const Text(
                           'Your ad has been expired. Republish it.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.accentRed,
-                          ),
-                        )
-                      else if (item.status == PostStatus.rejected)
-                        const Text(
-                          'Upload clear screen photo to resubmit',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -502,107 +451,118 @@ class _MyPostCard extends StatelessWidget {
                 ),
               ),
             ],
-            if (item.status == PostStatus.active) ...[
+            if (item.status == PostStatus.rejected) ...[
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => _openEditScreen(context),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(40),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.accentRed.withValues(alpha: 0.07),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Reason: ${item.rejectionReason ?? 'Not given'}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        height: 1.4,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.accentRed,
                       ),
-                      child: const Text('Edit Post'),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () async {
-                        final confirmed = await showDialog<bool>(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            title: const Text('Mark as Sold?'),
-                            content: Text(
-                              'Mark "${item.title}" as sold? It will be moved from Home and Active search to Sold Items.',
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.of(ctx).pop(false),
-                                child: const Text('Cancel'),
-                              ),
-                              ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppColors.accentRed,
-                                ),
-                                onPressed: () => Navigator.of(ctx).pop(true),
-                                child: const Text('Mark as Sold'),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (confirmed == true) {
-                          state.markAsSold(item.id);
-                        }
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor:
-                            AppColors.accentRed.withValues(alpha: 0.14),
-                        foregroundColor: AppColors.accentRed,
-                        minimumSize: const Size.fromHeight(40),
+                    const SizedBox(height: 4),
+                    Text(
+                      item.canEdit
+                          ? 'Correct the ad and save it to send it again.'
+                          : 'This ad cannot be used again. Please post a new ad.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.4,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
-                      child: const Text('Mark as Sold'),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
-            if (item.status == PostStatus.deactivated ||
-                item.status == PostStatus.expired) ...[
+            if (item.pausedByAdmin) ...[
+              const SizedBox(height: 10),
+              Text(
+                'An admin paused this ad. Contact support to get it live again.',
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.4,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            if (item.status == PostStatus.active ||
+                item.canResume ||
+                item.status == PostStatus.rejected) ...[
               const SizedBox(height: 12),
               Row(
                 children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => _openEditScreen(context),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(40),
+                  if (item.canEdit)
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => _openEditScreen(context),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(40),
+                        ),
+                        child: const Text('Edit Post'),
                       ),
-                      child: const Text('Edit Post'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        final res = state.activatePost(item.id);
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              res.success
-                                  ? (item.status == PostStatus.expired
-                                      ? 'Ad republished for 30 days!'
-                                      : 'Ad reactivated!')
-                                  : (res.errorKey ?? 'Could not reactivate ad.'),
-                            ),
-                            backgroundColor: res.success
-                                ? AppColors.primaryGreen
-                                : AppColors.accentRed,
+                    )
+                  else
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                const Scaffold(body: CreatePostScreen()),
                           ),
-                        );
-                      },
-                      icon: const Icon(Icons.refresh_rounded, size: 17),
-                      label: Text(
-                        item.status == PostStatus.expired
-                            ? 'Republish'
-                            : 'Reactivate',
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(40),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(40),
+                        ),
+                        child: const Text('Post a New Ad'),
                       ),
                     ),
-                  ),
+                  if (item.status == PostStatus.active) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () =>
+                            runAdAction(context, AdAction.markSold, item),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor:
+                              AppColors.accentRed.withValues(alpha: 0.14),
+                          foregroundColor: AppColors.accentRed,
+                          minimumSize: const Size.fromHeight(40),
+                        ),
+                        child: const Text('Mark as Sold'),
+                      ),
+                    ),
+                  ],
+                  if (item.canResume) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () =>
+                            runAdAction(context, AdAction.resume, item),
+                        icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                        label: Text(
+                          item.status == PostStatus.expired
+                              ? 'Republish'
+                              : 'Resume',
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(40),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ],
@@ -617,99 +577,13 @@ class _MyPostMoreMenu extends StatelessWidget {
   const _MyPostMoreMenu({
     required this.item,
     required this.onEdit,
-    required this.onDelete,
   });
 
   final ListingItem item;
   final VoidCallback onEdit;
-  final VoidCallback onDelete;
-
-  Future<void> _handleAction(BuildContext context, String action) async {
-    final state = AppScope.of(context);
-    switch (action) {
-      case 'edit':
-        onEdit();
-      case 'activate':
-        final res = state.activatePost(item.id);
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              res.success
-                  ? (item.status == PostStatus.expired
-                      ? 'Ad republished for 30 days!'
-                      : 'Ad activated!')
-                  : (res.errorKey ?? 'Could not activate ad.'),
-            ),
-            backgroundColor:
-                res.success ? AppColors.primaryGreen : AppColors.accentRed,
-          ),
-        );
-      case 'deactivate':
-        final res = state.deactivatePost(item.id);
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              res.success
-                  ? 'Ad deactivated.'
-                  : (res.errorKey ?? 'Could not deactivate ad.'),
-            ),
-            backgroundColor:
-                res.success ? AppColors.primaryGreen : AppColors.accentRed,
-          ),
-        );
-      case 'sold':
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Mark as Sold?'),
-            content: Text(
-              'Mark "${item.title}" as sold? It will be moved from Home and Active search to Sold Items.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.accentRed,
-                ),
-                onPressed: () => Navigator.of(ctx).pop(true),
-                child: const Text('Mark as Sold'),
-              ),
-            ],
-          ),
-        );
-        if (confirmed == true && context.mounted) {
-          final res = state.markAsSold(item.id);
-          if (!context.mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                res.success
-                    ? 'Marked as sold.'
-                    : (res.errorKey ?? 'Could not mark as sold.'),
-              ),
-              backgroundColor:
-                  res.success ? AppColors.primaryGreen : AppColors.accentRed,
-            ),
-          );
-        }
-      case 'delete':
-        onDelete();
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
-    final canActivate = item.status == PostStatus.deactivated ||
-        item.status == PostStatus.expired;
-    final canDeactivate = item.status == PostStatus.active ||
-        item.status == PostStatus.pendingApproval;
-    final canMarkSold = item.status != PostStatus.sold;
-
     return PopupMenuButton<String>(
       icon: Icon(
         Icons.more_vert,
@@ -719,21 +593,25 @@ class _MyPostMoreMenu extends StatelessWidget {
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints(),
       tooltip: 'Post Options',
-      onSelected: (action) => _handleAction(context, action),
+      onSelected: (action) => switch (action) {
+        'edit' => onEdit(),
+        _ => runAdAction(context, AdAction.values.byName(action), item),
+      },
       itemBuilder: (context) => [
-        const PopupMenuItem<String>(
-          value: 'edit',
-          child: Row(
-            children: [
-              Icon(Icons.edit_outlined, size: 18),
-              SizedBox(width: 10),
-              Text('Edit'),
-            ],
-          ),
+        if (item.canEdit)
+          const PopupMenuItem<String>(
+            value: 'edit',
+            child: Row(
+              children: [
+                Icon(Icons.edit_outlined, size: 18),
+                SizedBox(width: 10),
+                Text('Edit'),
+              ],
+            ),
         ),
-        if (canActivate)
+        if (item.canResume)
           PopupMenuItem<String>(
-            value: 'activate',
+            value: 'resume',
             child: Row(
               children: [
                 const Icon(
@@ -743,25 +621,25 @@ class _MyPostMoreMenu extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Text(
-                  item.status == PostStatus.expired ? 'Republish' : 'Activate',
+                  item.status == PostStatus.expired ? 'Republish' : 'Resume',
                 ),
               ],
             ),
           ),
-        if (canDeactivate)
+        if (item.canPause)
           const PopupMenuItem<String>(
-            value: 'deactivate',
+            value: 'pause',
             child: Row(
               children: [
                 Icon(Icons.pause_circle_outline, size: 18),
                 SizedBox(width: 10),
-                Text('Deactivate'),
+                Text('Pause'),
               ],
             ),
           ),
-        if (canMarkSold)
+        if (item.canMarkSold)
           const PopupMenuItem<String>(
-            value: 'sold',
+            value: 'markSold',
             child: Row(
               children: [
                 Icon(Icons.sell_outlined, size: 18),
@@ -1129,7 +1007,7 @@ class SoldItemsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final items = state.soldListings;
+    final items = state.mySoldListings;
 
     return Scaffold(
       body: SafeArea(

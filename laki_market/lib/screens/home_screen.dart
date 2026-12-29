@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -15,6 +17,7 @@ import '../services/share_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/auth_widgets.dart';
+import '../widgets/ad_actions.dart';
 import '../widgets/banner_slider.dart';
 import '../widgets/main_widgets.dart';
 import 'all_listings_screen.dart';
@@ -43,6 +46,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int? _maxPrice;
   String _sortBy = 'newest';
   bool _showSold = false;
+  String? _subcategory;
   bool _awaitingLocationSettings = false;
   bool _initialLocationRequested = false;
 
@@ -139,6 +143,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _resetAllFilters() {
     setState(() {
       _selectedCategory = 'All';
+      _subcategory = null;
       _searchQuery = '';
       _searchController.clear();
       _filterProvince = 'All Pakistan';
@@ -151,6 +156,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
   }
 
+  void _selectCategory(String category, {bool sold = false}) {
+    setState(() {
+      _selectedCategory = category;
+      _subcategory = null;
+      _showSold = sold;
+    });
+    if (category != 'All') {
+      unawaited(AppScope.of(context).loadCategoryListings(category));
+    }
+  }
+
   void _handleBannerTap(PromotionalBanner banner) {
     final state = AppScope.of(context);
     final rawTarget = banner.effectiveTarget?.trim() ?? '';
@@ -160,7 +176,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             .replaceFirst(RegExp(r'^/?category/', caseSensitive: false), '')
             .trim();
         if (cleaned.isNotEmpty) {
-          setState(() => _selectedCategory = cleaned);
+          _selectCategory(MarketplaceCategories.normalizeCategory(cleaned));
         }
       case BannerActionType.listing:
         final listingId = rawTarget
@@ -189,7 +205,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           state.contactService.openExternalLink(rawTarget);
         }
       case BannerActionType.none:
-        setState(() => _selectedCategory = 'All');
+        _selectCategory('All');
     }
   }
 
@@ -210,41 +226,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
         );
-      case 'sold':
-        final res = state.markAsSold(item.id);
-        if (res.success && mounted) {
-          _showActionToast('Marked as sold.');
-        }
-      case 'deactivate':
-        final res = state.deactivatePost(item.id);
-        if (res.success && mounted) {
-          _showActionToast('Ad deactivated.');
-        }
-      case 'delete':
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Delete Ad'),
-            content: const Text('Are you sure you want to delete this ad?'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.accentRed,
-                ),
-                onPressed: () => Navigator.of(ctx).pop(true),
-                child: const Text('Delete'),
-              ),
-            ],
-          ),
-        );
-        if (confirmed == true && mounted) {
-          final res = state.deletePost(item.id);
-          if (res.success) _showActionToast('Ad deleted.');
-        }
+      case 'pause' || 'resume' || 'markSold' || 'delete':
+        await runAdAction(context, AdAction.values.byName(action), item);
       case 'share':
         final res = await state.shareService.shareListing(item);
         if (!mounted) return;
@@ -749,6 +732,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ElevatedButton(
                     onPressed: () {
                       setState(() {
+                        if (_selectedCategory != tempCategory) _subcategory = null;
                         _selectedCategory = tempCategory;
                         _filterProvince = tempProvince;
                         _filterDistrict = tempDistrict;
@@ -758,6 +742,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         _sortBy = tempSort;
                         _showSold = tempShowSold;
                       });
+                      if (tempCategory != 'All') {
+                        unawaited(
+                          AppScope.of(context).loadCategoryListings(
+                            tempCategory,
+                            sold: tempShowSold,
+                          ),
+                        );
+                      }
                       Navigator.of(sheetCtx).pop();
                     },
                     child: const Text('Apply Filters'),
@@ -782,6 +774,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final listings = state.searchListings(
       query: _searchQuery,
       category: _selectedCategory,
+      subcategory: _subcategory,
       showSold: _showSold,
       province: _filterProvince,
       district: _filterDistrict,
@@ -989,14 +982,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         itemCount:
-                            MarketplaceCategories.visualCategories.length + 1,
+                            MarketplaceCategories.visualCategories.length + 2,
                         separatorBuilder: (_, _) => const SizedBox(width: 0),
                         itemBuilder: (context, index) {
-                          if (index == 0) {
-                            final selected = _selectedCategory == 'All';
+                          // "All" and "Sold", then the categories.
+                          if (index < 2) {
+                            final isSoldTile = index == 1;
+                            final selected = isSoldTile
+                                ? _showSold
+                                : _selectedCategory == 'All' && !_showSold;
                             return InkWell(
                               onTap: () =>
-                                  setState(() => _selectedCategory = 'All'),
+                                  _selectCategory('All', sold: isSoldTile),
                               borderRadius: BorderRadius.circular(10),
                               child: SizedBox(
                                 width: 54,
@@ -1017,7 +1014,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                         ),
                                       ),
                                       child: Icon(
-                                        Icons.grid_view_rounded,
+                                        isSoldTile
+                                            ? Icons.sell_outlined
+                                            : Icons.grid_view_rounded,
                                         size: 24,
                                         color: selected
                                             ? AppColors.white
@@ -1026,7 +1025,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     ),
                                     const SizedBox(height: 5),
                                     Text(
-                                      'All',
+                                      isSoldTile ? 'Sold' : 'All',
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       textAlign: TextAlign.center,
@@ -1048,11 +1047,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           }
 
                           final cat =
-                              MarketplaceCategories.visualCategories[index - 1];
+                              MarketplaceCategories.visualCategories[index - 2];
                           final selected = _selectedCategory == cat.name;
                           return InkWell(
-                            onTap: () =>
-                                setState(() => _selectedCategory = cat.name),
+                            onTap: () => _selectCategory(cat.name),
                             borderRadius: BorderRadius.circular(10),
                             child: SizedBox(
                               width: 68,
@@ -1104,7 +1102,46 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
+                if (_searchQuery.trim().isEmpty && _selectedCategory != 'All')
+                  SliverToBoxAdapter(
+                    child: SizedBox(
+                      height: 42,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        children: [
+                          for (final sub in [
+                            null,
+                            ...MarketplaceCategories.subcategoriesFor(
+                              _selectedCategory,
+                            ),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                label: Text(sub ?? 'All'),
+                                selected: _subcategory == sub,
+                                showCheckmark: false,
+                                visualDensity: VisualDensity.compact,
+                                selectedColor: AppColors.primaryGreen,
+                                labelStyle: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: _subcategory == sub
+                                      ? AppColors.white
+                                      : onSurface,
+                                ),
+                                onSelected: (_) =>
+                                    setState(() => _subcategory = sub),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
                 if (_searchQuery.trim().isEmpty &&
+                    !_showSold &&
+                    _selectedCategory == 'All' &&
                     state.recentlyViewedListings.isNotEmpty) ...[
                   SliverToBoxAdapter(
                     child: Padding(
@@ -1207,9 +1244,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ],
                         Expanded(
                           child: Text(
-                            state.currentLocation.isAllPakistan
-                                ? 'All Ads'
-                                : 'Nearby Ads',
+                            _showSold
+                                ? 'Sold'
+                                : state.currentLocation.isAllPakistan
+                                    ? 'All Ads'
+                                    : 'Nearby Ads',
                             style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w700,
@@ -1223,9 +1262,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               Navigator.of(context).push(
                                 MaterialPageRoute<void>(
                                   builder: (_) => AllListingsScreen(
-                                    title: 'All Ads',
+                                    title: _showSold ? 'Sold' : 'All Ads',
                                     query: _searchQuery,
                                     category: _selectedCategory,
+                                    subcategory: _subcategory,
                                     province: 'All',
                                     district: 'All',
                                     area: 'All',
@@ -1258,8 +1298,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       child: LakkiStateView(
                         icon: Icons.search_off_rounded,
                         title: l10n.t('no_listings_found'),
-                        message:
-                            'Try another category, location, or reset your filters.',
+                        message: _showSold
+                            ? 'Ads marked as sold will appear here.'
+                            : 'Try another category, location, or reset your filters.',
                         actionLabel: 'Reset Filter',
                         onAction: _resetAllFilters,
                       ),
@@ -1497,24 +1538,32 @@ class _MinimalProductCard extends StatelessWidget {
                         ),
                         onSelected: onMenuSelected,
                         itemBuilder: (_) => isOwner
-                            ? const [
-                                PopupMenuItem(
-                                  value: 'edit',
-                                  child: Text('Edit Ad'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'sold',
-                                  child: Text('Mark as Sold'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'deactivate',
-                                  child: Text('Deactivate Ad'),
-                                ),
-                                PopupMenuItem(
+                            ? [
+                                if (item.canEdit)
+                                  const PopupMenuItem(
+                                    value: 'edit',
+                                    child: Text('Edit Ad'),
+                                  ),
+                                if (item.canMarkSold)
+                                  const PopupMenuItem(
+                                    value: 'markSold',
+                                    child: Text('Mark as Sold'),
+                                  ),
+                                if (item.canPause)
+                                  const PopupMenuItem(
+                                    value: 'pause',
+                                    child: Text('Pause Ad'),
+                                  ),
+                                if (item.canResume)
+                                  const PopupMenuItem(
+                                    value: 'resume',
+                                    child: Text('Resume Ad'),
+                                  ),
+                                const PopupMenuItem(
                                   value: 'delete',
                                   child: Text('Delete Ad'),
                                 ),
-                                PopupMenuItem(
+                                const PopupMenuItem(
                                   value: 'share',
                                   child: Text('Share Ad'),
                                 ),

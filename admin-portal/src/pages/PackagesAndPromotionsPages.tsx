@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { CheckCircle2, Plus, Sparkles, Trash2, XCircle } from 'lucide-react';
 import { adminApi } from '../lib/api';
+import { useLiveData } from '../hooks/useLiveData';
 import { useToast } from '../context/ToastContext';
 import type { AdminPackage, AdminPromotion } from '../types/admin';
 import { Button, Card, Modal, PageShell, StatusBadge } from '../components/ui';
@@ -19,17 +20,12 @@ export function PackagesPage() {
     isActive: true,
   });
 
-  const load = async () => {
-    try {
-      setItems(await adminApi.listPackages());
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to load packages', 'error');
-    }
-  };
-
-  useEffect(() => {
-    void load();
-  }, []);
+  const { reload: load } = useLiveData(
+    () => adminApi.listPackages(),
+    setItems,
+    [],
+    'Failed to load packages',
+  );
 
   const handleCreate = async () => {
     try {
@@ -171,18 +167,12 @@ export function PromotionsPage() {
   const { notify } = useToast();
   const [items, setItems] = useState<AdminPromotion[]>([]);
 
-  const load = async () => {
-    try {
-      const res = await adminApi.listPromotions({ limit: 50 });
-      setItems(res.items);
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to load promotions', 'error');
-    }
-  };
-
-  useEffect(() => {
-    void load();
-  }, []);
+  const { reload: load } = useLiveData(
+    () => adminApi.listPromotions({ limit: 50 }),
+    (res) => setItems(res.items),
+    [],
+    'Failed to load promotions',
+  );
 
   const handleUpdate = async (id: string, status: string) => {
     try {

@@ -1,38 +1,50 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Flag, MessageSquare, Star, Trash2, XCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { Ban, CheckCircle2, Flag, MessageSquare, Star, Trash2, XCircle } from 'lucide-react';
 import { adminApi } from '../lib/api';
+import { useLiveData } from '../hooks/useLiveData';
+import { RestrictUserModal } from '../components/ModerationModals';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import type { AdminReport, AdminReview } from '../types/admin';
 import { Button, Card, PageShell, StatusBadge } from '../components/ui';
 
 export function ReportsPage() {
   const { notify } = useToast();
+  const { hasRole } = useAuth();
+  const canRestrict = hasRole('ADMIN', 'SUPER_ADMIN');
   const [tab, setTab] = useState<'support' | 'listings' | 'users' | 'shops' | 'reviews'>('support');
   const [status, setStatus] = useState('OPEN');
   const [reports, setReports] = useState<AdminReport[]>([]);
   const [reviews, setReviews] = useState<AdminReview[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [restrictTarget, setRestrictTarget] = useState<{ id: string; name: string } | null>(null);
 
-  const load = async () => {
-    setLoading(true);
-    try {
+  const { loading, reload: load } = useLiveData(
+    async () => {
       if (tab === 'reviews') {
-        const res = await adminApi.listReviews({ limit: 50 });
-        setReviews(res.items);
-      } else {
-        const res = await adminApi.listReports(tab, { status: status || undefined, limit: 50 });
-        setReports(res.items);
+        const { items } = await adminApi.listReviews({ limit: 50 });
+        return () => setReviews(items);
       }
+      const { items } = await adminApi.listReports(tab, {
+        status: status || undefined,
+        limit: 50,
+      });
+      return () => setReports(items);
+    },
+    (show) => show(),
+    [tab, status],
+    'Failed to load moderation queue',
+  );
+
+  const handleDeleteAd = async (id: string) => {
+    if (!confirm('Delete this ad? Buyers and the seller will no longer see it.')) return;
+    try {
+      await adminApi.deleteListing(id);
+      notify('Listing deleted', 'info');
+      void load();
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to load moderation queue', 'error');
-    } finally {
-      setLoading(false);
+      notify(err instanceof Error ? err.message : 'Delete failed', 'error');
     }
   };
-
-  useEffect(() => {
-    void load();
-  }, [tab, status]);
 
   const handleResolve = async (id: string, nextStatus: 'RESOLVED' | 'DISMISSED') => {
     if (tab === 'reviews') return;
@@ -146,7 +158,9 @@ export function ReportsPage() {
               {tab === 'support' ? 'No support messages here.' : `No ${tab} reports in this queue.`}
             </Card>
           ) : (
-            reports.map((r) => (
+            reports.map((r) => {
+              const badUser = r.reportedUser ?? r.listing?.seller ?? r.shop?.owner;
+              return (
               <Card key={r.id} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -174,8 +188,29 @@ export function ReportsPage() {
                     • {r.createdAt.slice(0, 10)}
                   </p>
                 </div>
-                {(r.status === 'OPEN' || r.status === 'UNDER_REVIEW') && (
-                  <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {canRestrict && r.listing && !r.listing.deletedAt && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleDeleteAd(r.listing!.id)}
+                    >
+                      <Trash2 className="w-3.5 h-3.5 text-[#c81010]" />
+                      Delete Ad
+                    </Button>
+                  )}
+                  {canRestrict && badUser && badUser.status !== 'DELETED' && (
+                    <Button
+                      size="sm"
+                      variant="crimson"
+                      onClick={() => setRestrictTarget(badUser)}
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                      Block or Delete User
+                    </Button>
+                  )}
+                  {(r.status === 'OPEN' || r.status === 'UNDER_REVIEW') && (
+                    <>
                     <Button size="sm" onClick={() => handleResolve(r.id, 'RESOLVED')}>
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       Resolve
@@ -188,13 +223,20 @@ export function ReportsPage() {
                       <XCircle className="w-3.5 h-3.5" />
                       Dismiss
                     </Button>
-                  </div>
-                )}
+                    </>
+                  )}
+                </div>
               </Card>
-            ))
+              );
+            })
           )}
         </div>
       )}
+      <RestrictUserModal
+        user={restrictTarget}
+        onClose={() => setRestrictTarget(null)}
+        onDone={() => void load()}
+      />
     </PageShell>
   );
 }

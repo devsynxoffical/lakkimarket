@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { FolderTree, MapPin, Plus, Trash2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { FolderTree, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import { adminApi } from '../lib/api';
+import { useLiveData, useDebounced } from '../hooks/useLiveData';
 import { useToast } from '../context/ToastContext';
 import type { AdminBanner, AdminCategory, AdminLocation } from '../types/admin';
 import { Button, Card, Modal, PageShell, StatusBadge } from '../components/ui';
@@ -21,17 +22,12 @@ export function BannersPage() {
     isActive: true,
   });
 
-  const load = async () => {
-    try {
-      setItems(await adminApi.listBanners());
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to load banners', 'error');
-    }
-  };
-
-  useEffect(() => {
-    void load();
-  }, []);
+  const { reload: load } = useLiveData(
+    () => adminApi.listBanners(),
+    setItems,
+    [],
+    'Failed to load banners',
+  );
 
   const handleCreate = async () => {
     try {
@@ -190,19 +186,30 @@ export function CategoriesPage() {
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [parentId, setParentId] = useState('');
+  const [editTarget, setEditTarget] = useState<AdminCategory | null>(null);
+  const [editName, setEditName] = useState('');
   const [sortOrder, setSortOrder] = useState('0');
 
-  const load = async () => {
+  const { reload: load } = useLiveData(
+    () => adminApi.listCategories(),
+    setItems,
+    [],
+    'Failed to load categories',
+  );
+
+  const saveCategory = async (
+    id: string,
+    changes: { name?: string; isActive?: boolean },
+  ) => {
     try {
-      setItems(await adminApi.listCategories());
+      await adminApi.updateCategory(id, changes);
+      notify('Category updated', 'success');
+      setEditTarget(null);
+      void load();
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to load categories', 'error');
+      notify(err instanceof Error ? err.message : 'Update failed', 'error');
     }
   };
-
-  useEffect(() => {
-    void load();
-  }, []);
 
   const handleCreate = async () => {
     try {
@@ -256,11 +263,7 @@ export function CategoriesPage() {
               <Button
                 size="sm"
                 variant="outline"
-                onClick={async () => {
-                  await adminApi.updateCategory(cat.id, { isActive: !cat.isActive });
-                  notify('Category updated', 'success');
-                  void load();
-                }}
+                onClick={() => void saveCategory(cat.id, { isActive: !cat.isActive })}
               >
                 {cat.isActive ? 'Disable' : 'Enable'}
               </Button>
@@ -268,19 +271,60 @@ export function CategoriesPage() {
             {cat.subcategories && cat.subcategories.length > 0 && (
               <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap gap-2">
                 {cat.subcategories.map((sub) => (
-                  <span
+                  <button
                     key={sub.id}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-100 text-xs font-semibold text-slate-700"
+                    type="button"
+                    title="Rename or hide"
+                    onClick={() => {
+                      setEditTarget(sub);
+                      setEditName(sub.name);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold cursor-pointer hover:bg-slate-200 ${
+                      sub.isActive
+                        ? 'bg-slate-100 text-slate-700'
+                        : 'bg-white text-slate-400 line-through border border-dashed border-slate-300'
+                    }`}
                   >
                     {sub.name}
-                    <span className="text-[10px] text-slate-400">/{sub.slug}</span>
-                  </span>
+                    <Pencil className="w-3 h-3 text-slate-400" />
+                  </button>
                 ))}
               </div>
             )}
           </Card>
         ))}
       </div>
+
+      <Modal
+        open={editTarget !== null}
+        onClose={() => setEditTarget(null)}
+        title="Edit Subcategory"
+      >
+        <div className="space-y-3">
+          <input
+            value={editName}
+            maxLength={80}
+            onChange={(e) => setEditName(e.target.value)}
+            className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              variant="outline"
+              onClick={() =>
+                void saveCategory(editTarget!.id, { isActive: !editTarget!.isActive })
+              }
+            >
+              {editTarget?.isActive ? 'Hide in App' : 'Show in App'}
+            </Button>
+            <Button
+              disabled={editName.trim().length < 2}
+              onClick={() => void saveCategory(editTarget!.id, { name: editName.trim() })}
+            >
+              Save Name
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Add Category / Subcategory">
         <div className="space-y-3">
@@ -342,17 +386,13 @@ export function LocationsPage() {
     longitude: '70.9114',
   });
 
-  const load = async () => {
-    try {
-      setItems(await adminApi.listLocations({ q }));
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to load locations', 'error');
-    }
-  };
-
-  useEffect(() => {
-    void load();
-  }, []);
+  const search = useDebounced(q);
+  const { reload: load } = useLiveData(
+    () => adminApi.listLocations({ q: search }),
+    setItems,
+    [search],
+    'Failed to load locations',
+  );
 
   const handleCreate = async () => {
     try {
@@ -389,7 +429,6 @@ export function LocationsPage() {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && void load()}
           placeholder="Search province, district, city, or area..."
           className="flex-1 px-4 py-2 rounded-xl border border-slate-300 text-sm"
         />

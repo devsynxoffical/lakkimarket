@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Activity, Bell, CheckCircle2, Gift, Send, XCircle } from 'lucide-react';
 import { adminApi } from '../lib/api';
+import { useLiveData } from '../hooks/useLiveData';
 import { useToast } from '../context/ToastContext';
 import type { AdminLogItem, AdminReferral } from '../types/admin';
 import { Button, Card, PageShell, StatusBadge } from '../components/ui';
@@ -9,18 +10,12 @@ export function ReferralsPage() {
   const { notify } = useToast();
   const [items, setItems] = useState<AdminReferral[]>([]);
 
-  const load = async () => {
-    try {
-      const res = await adminApi.listReferrals({ limit: 50 });
-      setItems(res.items);
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to load referrals', 'error');
-    }
-  };
-
-  useEffect(() => {
-    void load();
-  }, []);
+  const { reload: load } = useLiveData(
+    () => adminApi.listReferrals({ limit: 50 }),
+    (res) => setItems(res.items),
+    [],
+    'Failed to load referrals',
+  );
 
   return (
     <PageShell
@@ -177,18 +172,12 @@ export function AuditLogsPage() {
   const [items, setItems] = useState<AdminLogItem[]>([]);
   const [targetType, setTargetType] = useState('');
 
-  const load = async () => {
-    try {
-      const res = await adminApi.listLogs({ targetType: targetType || undefined, limit: 50 });
-      setItems(res.items);
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to load logs', 'error');
-    }
-  };
-
-  useEffect(() => {
-    void load();
-  }, [targetType]);
+  const { reload: load } = useLiveData(
+    () => adminApi.listLogs({ targetType: targetType || undefined, limit: 50 }),
+    (res) => setItems(res.items),
+    [targetType],
+    'Failed to load logs',
+  );
 
   return (
     <PageShell

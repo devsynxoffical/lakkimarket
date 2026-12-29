@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Bar,
@@ -26,6 +26,7 @@ import {
 import { adminApi } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
+import { useLiveData } from '../hooks/useLiveData';
 import { useToast } from '../context/ToastContext';
 import type { DashboardStats } from '../types/admin';
 import { AnimatedNumber, Button, Card } from '../components/ui';
@@ -71,9 +72,15 @@ export function DashboardPage() {
     }
   };
 
-  useEffect(() => {
-    void load(false);
-  }, []);
+  useLiveData(
+    () => adminApi.getDashboard(),
+    (data) => {
+      setStats(data);
+      setLoading(false);
+    },
+    [],
+    'Failed to load overview',
+  );
 
   const handleRunExpiry = async () => {
     setRunningJob(true);

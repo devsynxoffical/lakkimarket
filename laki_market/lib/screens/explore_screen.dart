@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/marketplace_categories.dart';
 import '../data/pakistan_locations.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
@@ -28,26 +29,23 @@ class _ExploreScreenState extends State<ExploreScreen> {
   String _district = 'All Districts';
   String _area = 'All Areas';
 
-  static const _categories = [
-    'All Categories',
-    'Motorcycles',
-    'Vehicles',
-    'Mobiles',
-    'Electronics',
-    'Shoes',
-    'Clothing',
-    'Grocery',
-    'Furniture',
-    'Agriculture',
-    'Property',
-    'Jobs',
-    'Services',
-    'Animals',
-    'Books & Sports',
-    'Announcement',
-    'Other',
-  ];
+  static List<String> get _categories => [
+        'All Categories',
+        ...MarketplaceCategories.visualCategories.map((c) => c.name),
+      ];
   static const _dates = ['Any time', 'Last 24 hours', 'Last 7 days', 'Last 30 days'];
+
+  DateTime? get _postedAfter {
+    final days = switch (_postingDate) {
+      'Last 24 hours' => 1,
+      'Last 7 days' => 7,
+      'Last 30 days' => 30,
+      _ => null,
+    };
+    return days == null
+        ? null
+        : DateTime.now().subtract(Duration(days: days));
+  }
 
   @override
   void dispose() {
@@ -92,9 +90,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
           }.toList();
     if (!areas.contains(_area)) _area = 'All Areas';
 
+    if (!_categories.contains(_category)) _category = 'All Categories';
+
     final filtered = state.searchListings(
       query: _searchController.text,
       category: _category == 'All Categories' ? 'All' : _category,
+      postedAfter: _postedAfter,
       showSold: !_showActiveOnly,
       province: _province,
       district: _district,
@@ -278,8 +279,15 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                 label: l10n.t('category'),
                                 value: _category,
                                 items: _categories,
-                                onChanged: (v) =>
-                                    setState(() => _category = v),
+                                onChanged: (v) {
+                                  setState(() => _category = v);
+                                  if (v != 'All Categories') {
+                                    state.loadCategoryListings(
+                                      v,
+                                      sold: !_showActiveOnly,
+                                    );
+                                  }
+                                },
                               ),
                             ),
                             const SizedBox(width: 10),

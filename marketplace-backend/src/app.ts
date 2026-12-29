@@ -68,7 +68,7 @@ export function createApp(deps: AppDependencies = {}) {
       windowMs: 15 * 60 * 1000,
       // The app polls for new ads and chat messages, and many mobile users
       // share one carrier IP.
-      max: 3000,
+      max: 10000,
       standardHeaders: true,
       legacyHeaders: false,
     }),

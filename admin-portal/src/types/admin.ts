@@ -134,6 +134,8 @@ export interface AdminListing {
   videoUrl?: string | null;
   viewsCount: number;
   autoReviewNote?: string | null;
+  pausedFrom?: ListingStatus | null;
+  pausedByAdmin?: boolean;
   expiresAt: string | null;
   createdAt: string;
   images?: AdminListingImage[];
@@ -257,9 +259,21 @@ export interface AdminReport {
     phone?: string | null;
     email?: string | null;
   } | null;
-  listing?: { id: string; title: string; status: string };
+  listing?: {
+    id: string;
+    title: string;
+    status: string;
+    deletedAt: string | null;
+    seller: { id: string; name: string; status: UserStatus };
+  };
   reportedUser?: { id: string; name: string; status: string };
-  shop?: { id: string; name: string; city: string; approvalStatus: string };
+  shop?: {
+    id: string;
+    name: string;
+    city: string;
+    approvalStatus: string;
+    owner: { id: string; name: string; status: UserStatus };
+  };
 }
 
 export interface AdminBanner {

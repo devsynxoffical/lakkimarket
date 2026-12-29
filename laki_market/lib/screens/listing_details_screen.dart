@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,7 +9,6 @@ import '../config/backend_config.dart';
 import '../l10n/app_localizations.dart';
 import '../models/banner_models.dart';
 import '../models/marketplace_models.dart';
-import '../services/api_client.dart';
 import '../services/share_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
@@ -43,7 +43,6 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
   String? _translatedDesc;
   bool _loadingRelated = false;
   bool _fetchedRemote = false;
-  List<ListingItem> _remoteRelated = const [];
 
   @override
   void initState() {
@@ -58,67 +57,26 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
     super.didChangeDependencies();
     if (!_fetchedRemote && BackendConfig.isApiEnabled) {
       _fetchedRemote = true;
-      _loadRemoteRelatedAndBanners();
+      _loadingRelated = true;
+      unawaited(_loadRelated());
     }
   }
 
-  Future<void> _loadRemoteRelatedAndBanners() async {
-    final state = AppScope.of(context);
-    const api = ApiClient();
-    if (mounted) {
-      setState(() => _loadingRelated = true);
-    }
-    try {
-      final results = await Future.wait([
-        api.get(
-          '/api/v1/listings',
-          query: {
-            'category': widget.listing.category,
-            'limit': '10',
-          },
-        ),
-        api.get('/api/v1/banners'),
-      ]);
-      if (!mounted) return;
-      final listingsResp = results[0];
-      if (listingsResp.ok && listingsResp.data is Map<String, dynamic>) {
-        final rawList = (listingsResp.data as Map<String, dynamic>)['listings']
-                as List<dynamic>? ??
-            const [];
-        final parsed = rawList
-            .whereType<Map<String, dynamic>>()
-            .map(ListingItem.fromJson)
-            .where((e) => e.id != widget.listing.id && !e.isShopOnly)
-            .toList();
-        setState(() => _remoteRelated = parsed);
-      }
-      final bannersResp = results[1];
-      if (bannersResp.ok && bannersResp.data is Map<String, dynamic>) {
-        final rawBanners =
-            (bannersResp.data as Map<String, dynamic>)['banners']
-                    as List<dynamic>? ??
-                const [];
-        final parsedBanners = rawBanners
-            .whereType<Map<String, dynamic>>()
-            .map(PromotionalBanner.fromJson)
-            .where((b) => b.isCurrentlyActive)
-            .toList();
-        state.setBannersFromBackend(parsedBanners);
-      }
-    } catch (_) {
-      // Keep local state gracefully when offline.
-    } finally {
-      if (mounted) {
-        setState(() => _loadingRelated = false);
-      }
-    }
+  /// The newest version of the ad, so that a price change, a sale or the view
+  /// count shows up while the screen is open.
+  ListingItem get _listing =>
+      AppScope.of(context).listingById(widget.listing.id) ?? widget.listing;
+
+  Future<void> _loadRelated() async {
+    await AppScope.of(context).loadCategoryListings(widget.listing.category);
+    if (mounted) setState(() => _loadingRelated = false);
   }
 
   List<ListingItem> _computeRelatedListings(AppState state) {
-    final item = widget.listing;
+    final item = _listing;
     final seen = <String>{item.id};
     final combined = <ListingItem>[];
-    for (final candidate in [..._remoteRelated, ...state.activeListings]) {
+    for (final candidate in state.activeListings) {
       if (seen.contains(candidate.id)) continue;
       if (candidate.isShopOnly && !item.isShopOnly) continue;
       if (candidate.category != item.category) continue;
@@ -245,9 +203,9 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ImageGalleryScreen(
-          images: widget.listing.images,
+          images: _listing.images,
           initialIndex: _selectedImageIndex,
-          caption: '${widget.listing.title} — Front & Side View',
+          caption: '${_listing.title} — Front & Side View',
         ),
       ),
     );
@@ -261,11 +219,11 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
       );
       return;
     }
-    if (widget.listing.effectiveOwnerId == state.userId) {
+    if (_listing.effectiveOwnerId == state.userId) {
       _toast('This is your own ad. Messages from buyers are in Chats.');
       return;
     }
-    final thread = state.openOrCreateChat(widget.listing);
+    final thread = state.openOrCreateChat(_listing);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ChatDetailsScreen(threadId: thread.id),
@@ -284,11 +242,11 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
 
   Future<void> _handleCall() async {
     final state = AppScope.of(context);
-    if (widget.listing.chatOnly || widget.listing.hidePhone) {
+    if (_listing.chatOnly || _listing.hidePhone) {
       _toast('Contact via Chat only for this post.');
       return;
     }
-    if (widget.listing.effectiveOwnerId == state.userId &&
+    if (_listing.effectiveOwnerId == state.userId &&
         !state.showCallNumber) {
       _toast('Call number is hidden by privacy settings.');
       return;
@@ -301,7 +259,7 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
       );
       return;
     }
-    final res = await state.contactService.callPhone(widget.listing.sellerPhone);
+    final res = await state.contactService.callPhone(_listing.sellerPhone);
     if (!mounted) return;
     if (!res.success) {
       _toast(l10n.t(res.errorKey ?? 'call_unavailable'), isError: true);
@@ -310,11 +268,11 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
 
   Future<void> _handleWhatsApp() async {
     final state = AppScope.of(context);
-    if (widget.listing.chatOnly || widget.listing.hidePhone) {
+    if (_listing.chatOnly || _listing.hidePhone) {
       _toast('Contact via Chat only for this post.');
       return;
     }
-    if (widget.listing.effectiveOwnerId == state.userId &&
+    if (_listing.effectiveOwnerId == state.userId &&
         !state.showWhatsappNumber) {
       _toast('WhatsApp number is hidden by privacy settings.');
       return;
@@ -328,9 +286,9 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
       return;
     }
     final res = await state.contactService.openWhatsApp(
-      widget.listing.effectiveWhatsappPhone,
+      _listing.effectiveWhatsappPhone,
       message:
-          'Assalam-o-Alaikum, I am interested in ${widget.listing.title} on Lakki Market.',
+          'Assalam-o-Alaikum, I am interested in ${_listing.title} on Lakki Market.',
     );
     if (!mounted) return;
     if (!res.success) {
@@ -342,7 +300,7 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final l10n = AppLocalizations.of(context);
-    final item = widget.listing;
+    final item = _listing;
     final isSaved = state.isSaved(item.id);
     final images = item.images;
     final onSurface = Theme.of(context).colorScheme.onSurface;
@@ -460,7 +418,7 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                           AspectRatio(
                             aspectRatio: 4 / 3,
                             child: LakkiListingImage(
-                              path: images[_selectedImageIndex],
+                              path: images[_selectedImageIndex.clamp(0, images.length - 1)],
                               fit: BoxFit.cover,
                             ),
                           ),

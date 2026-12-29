@@ -117,6 +117,7 @@ function createMarketplaceMockPrisma() {
         name: seller.name,
         avatarUrl: seller.avatarUrl,
         isVerified: seller.isVerified,
+        status: seller.status,
         createdAt: seller.createdAt,
       },
       category: { id: category.id, name: category.name, slug: category.slug },
@@ -271,6 +272,22 @@ function createMarketplaceMockPrisma() {
         filterListings(where).map(hydrateListing),
       count: async ({ where }: { where: Record<string, unknown> }) =>
         filterListings(where).length,
+      findUniqueOrThrow: async ({ where }: { where: { id: string } }) =>
+        hydrateListing(listings.find((l) => l.id === where.id)!),
+      updateMany: async ({
+        where,
+        data,
+      }: {
+        where: { id: string; status: string };
+        data: Partial<ListingRow>;
+      }) => {
+        const row = listings.find(
+          (l) => l.id === where.id && l.status === where.status,
+        );
+        if (!row) return { count: 0 };
+        Object.assign(row, data);
+        return { count: 1 };
+      },
       findUnique: async ({ where }: { where: { id: string } }) => {
         const row = listings.find((l) => l.id === where.id);
         return row ? hydrateListing(row) : null;

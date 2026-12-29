@@ -32,6 +32,14 @@ export const adminListingsQuerySchema = adminPaginationQuerySchema.extend({
   q: z.string().trim().max(100).optional(),
 });
 
+// The seller is shown this reason in the app.
+const hasRejectionReason = (v: { status: ListingStatus; reason?: string }) =>
+  v.status !== ListingStatus.REJECTED || Boolean(v.reason);
+const REASON_REQUIRED = {
+  message: 'Please give a reason for rejecting',
+  path: ['reason'],
+};
+
 export const moderateListingSchema = z
   .object({
     status: z.enum([
@@ -42,7 +50,8 @@ export const moderateListingSchema = z
     ]),
     reason: z.string().trim().max(500).optional(),
   })
-  .strict();
+  .strict()
+  .refine(hasRejectionReason, REASON_REQUIRED);
 
 export const adminUpdateListingSchema = z
   .object({
@@ -67,7 +76,8 @@ export const bulkModerateListingsSchema = z
     ]),
     reason: z.string().trim().max(500).optional(),
   })
-  .strict();
+  .strict()
+  .refine(hasRejectionReason, REASON_REQUIRED);
 
 export const adminUsersQuerySchema = adminPaginationQuerySchema.extend({
   status: z.nativeEnum(UserStatus).optional(),

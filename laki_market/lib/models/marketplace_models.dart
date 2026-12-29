@@ -58,6 +58,9 @@ class ListingItem {
     this.chatOnly = false,
     this.hidePhone = false,
     this.attributes = const {},
+    this.rejectionReason,
+    this.rejectedByAdmin = false,
+    this.pausedByAdmin = false,
   });
 
   final String id;
@@ -100,6 +103,29 @@ class ListingItem {
   final bool chatOnly;
   final bool hidePhone;
   final Map<String, String> attributes;
+
+  /// Why the ad was rejected. Known for the user's own ads.
+  final String? rejectionReason;
+
+  /// An admin's rejection is final: the seller has to post a new ad.
+  final bool rejectedByAdmin;
+
+  /// Only an admin can resume this ad.
+  final bool pausedByAdmin;
+
+  bool get canEdit =>
+      status != PostStatus.sold &&
+      !(status == PostStatus.rejected && rejectedByAdmin);
+
+  bool get canPause =>
+      status == PostStatus.active || status == PostStatus.pendingApproval;
+
+  bool get canResume =>
+      status == PostStatus.expired ||
+      (status == PostStatus.deactivated && !pausedByAdmin);
+
+  bool get canMarkSold =>
+      status == PostStatus.active || status == PostStatus.deactivated;
 
   bool get isShopOnly => visibility == ListingVisibility.shopOnly;
 
@@ -208,6 +234,9 @@ class ListingItem {
         'chatOnly': chatOnly,
         'hidePhone': hidePhone,
         if (attributes.isNotEmpty) 'attributes': attributes,
+        if (rejectionReason != null) 'rejectionReason': rejectionReason,
+        if (rejectedByAdmin) 'rejectedByAdmin': true,
+        if (pausedByAdmin) 'pausedByAdmin': true,
       };
 
   factory ListingItem.fromJson(Map<String, dynamic> json) {
@@ -272,6 +301,9 @@ class ListingItem {
             (k, v) => MapEntry(k, v.toString()),
           ) ??
           const {},
+      rejectionReason: json['rejectionReason'] as String?,
+      rejectedByAdmin: json['rejectedByAdmin'] == true,
+      pausedByAdmin: json['pausedByAdmin'] == true,
     );
   }
 
@@ -355,6 +387,9 @@ class ListingItem {
       chatOnly: chatOnly ?? this.chatOnly,
       hidePhone: hidePhone ?? this.hidePhone,
       attributes: attributes ?? this.attributes,
+      rejectionReason: rejectionReason,
+      rejectedByAdmin: rejectedByAdmin,
+      pausedByAdmin: pausedByAdmin,
     );
   }
 }

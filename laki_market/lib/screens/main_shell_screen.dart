@@ -29,7 +29,7 @@ class MainShellScreen extends StatefulWidget {
 
 class _MainShellScreenState extends State<MainShellScreen>
     with WidgetsBindingObserver {
-  static const _feedRefreshInterval = Duration(seconds: 30);
+  static const _feedRefreshInterval = Duration(seconds: 20);
   static const _chatRefreshInterval = Duration(seconds: 15);
 
   late int _currentIndex = widget.initialIndex;
@@ -132,8 +132,31 @@ class _MainShellScreenState extends State<MainShellScreen>
     if (mounted) unawaited(AppScope.of(context).refreshChats());
   }
 
-  void _refreshFeed() {
-    if (mounted) unawaited(AppScope.of(context).refreshListings());
+  Future<void> _refreshFeed() async {
+    if (!mounted) return;
+    final state = AppScope.of(context);
+    await state.refreshListings();
+    if (mounted) _showAlerts(state);
+  }
+
+  /// Pops up what is new, for example an approved or rejected ad.
+  void _showAlerts(AppState state) {
+    final alerts = state.takeAlerts();
+    if (alerts.isEmpty) return;
+    final newest = alerts.last;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            '${newest.title}\n${newest.body}',
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+          ),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 6),
+        ),
+      );
   }
 
   @override

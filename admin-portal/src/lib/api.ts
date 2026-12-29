@@ -135,7 +135,11 @@ export const adminApi = {
     status: string;
     reason?: string;
   }) {
-    return request('POST', '/api/v1/admin/listings/bulk-moderate', payload);
+    return request<{
+      succeeded: number;
+      failed: number;
+      results: Array<{ listingId: string; error?: string }>;
+    }>('POST', '/api/v1/admin/listings/bulk-moderate', payload);
   },
 
   async updateListing(

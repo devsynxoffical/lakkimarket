@@ -9,6 +9,7 @@ import {
   ShopApprovalStatus,
   ShopSubscriptionStatus,
   ShopVerificationStatus,
+  UserStatus,
 } from '@prisma/client';
 import {
   CloudinaryProvider,
@@ -21,8 +22,10 @@ import {
   hideContactNumbers,
   listingInclude,
   toListingDto,
+  toOwnerListingDtos,
   validateCategoryRefs,
 } from '../listings/listing.service';
+import { reviewStatusAfterSellerEdit } from '../listings/listing_review';
 import {
   assertNoDuplicateReceipt,
   computeReceiptHash,
@@ -54,6 +57,7 @@ function visibleShopFilter(now: Date): Prisma.ShopWhereInput {
     approvalStatus: ShopApprovalStatus.APPROVED,
     subscriptionStatus: ShopSubscriptionStatus.ACTIVE,
     isTemporarilyDeactivated: false,
+    owner: { status: UserStatus.ACTIVE },
     OR: [
       { subscriptionExpiresAt: null },
       { subscriptionExpiresAt: { gt: now } },
@@ -402,10 +406,17 @@ export class ShopService {
 
   async getShopProfile(shopId: string, viewerUserId?: string) {
     if (!uuidRegex.test(shopId)) throw new AppError(400, 'Invalid shop ID');
-    const shop = await this.prisma.shop.findUnique({ where: { id: shopId } });
-    if (!shop) throw new AppError(404, 'Shop not found');
+    const found = await this.prisma.shop.findUnique({
+      where: { id: shopId },
+      include: { owner: { select: { status: true } } },
+    });
+    if (!found) throw new AppError(404, 'Shop not found');
+    const { owner, ...shop } = found;
     const isOwner = shop.ownerId === viewerUserId;
-    if (!isOwner && !isShopSubscriptionActive(shop)) {
+    if (
+      !isOwner &&
+      (!isShopSubscriptionActive(shop) || owner.status !== UserStatus.ACTIVE)
+    ) {
       throw new AppError(404, 'Shop not found');
     }
 
@@ -453,7 +464,7 @@ export class ShopService {
       include: listingInclude,
       orderBy: { createdAt: 'desc' },
     });
-    return products.map((p) => toListingDto(p));
+    return toOwnerListingDtos(this.prisma, products);
   }
 
   async uploadShopPhoto(
@@ -647,13 +658,16 @@ export class ShopService {
       await validateCategoryRefs(this.prisma, categoryId, subcategoryId);
     }
 
+    // A corrected product is checked again before it is back in the shop.
+    const nextStatus = await reviewStatusAfterSellerEdit(
+      this.prisma,
+      product,
+      true,
+    );
     const updated = await this.prisma.listing.update({
       where: { id: productId },
       data: {
-        // A corrected product is checked again before it is back in the shop.
-        ...(product.status === ListingStatus.REJECTED
-          ? { status: ListingStatus.PENDING }
-          : {}),
+        ...(nextStatus ? { status: nextStatus } : {}),
         ...(input.title !== undefined ? { title: input.title } : {}),
         ...(input.price !== undefined ? { price: new Prisma.Decimal(input.price) } : {}),
         categoryId,
