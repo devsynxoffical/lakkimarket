@@ -901,24 +901,18 @@ class SavedPostsScreen extends StatelessWidget {
                                               fit: BoxFit.cover,
                                             ),
                                             if (item.status == PostStatus.sold)
-                                              Container(
-                                                color: Colors.black.withValues(
-                                                  alpha: 0.48,
-                                                ),
-                                                alignment: Alignment.center,
-                                                child: Transform.rotate(
-                                                  angle: -0.22,
+                                              Center(
+                                                child: Opacity(
+                                                  opacity: 0.35,
                                                   child: Container(
                                                     padding: const EdgeInsets
                                                         .symmetric(
-                                                      horizontal: 8,
+                                                      horizontal: 10,
                                                       vertical: 3,
                                                     ),
                                                     decoration: BoxDecoration(
-                                                      color: AppColors.accentRed
-                                                          .withValues(
-                                                        alpha: 0.92,
-                                                      ),
+                                                      color:
+                                                          AppColors.accentRed,
                                                       borderRadius:
                                                           BorderRadius.circular(
                                                         6,
@@ -932,10 +926,10 @@ class SavedPostsScreen extends StatelessWidget {
                                                       'SOLD',
                                                       style: TextStyle(
                                                         color: AppColors.white,
-                                                        fontSize: 11,
+                                                        fontSize: 12,
                                                         fontWeight:
                                                             FontWeight.w900,
-                                                        letterSpacing: 1.2,
+                                                        letterSpacing: 1.4,
                                                       ),
                                                     ),
                                                   ),

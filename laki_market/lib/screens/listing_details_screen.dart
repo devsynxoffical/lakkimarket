@@ -466,19 +466,16 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                           ),
                           if (item.status == PostStatus.sold)
                             Positioned.fill(
-                              child: Container(
-                                color: Colors.black.withValues(alpha: 0.45),
-                                alignment: Alignment.center,
-                                child: Transform.rotate(
-                                  angle: -0.22,
+                              child: Center(
+                                child: Opacity(
+                                  opacity: 0.30,
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 22,
+                                      horizontal: 26,
                                       vertical: 8,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.accentRed
-                                          .withValues(alpha: 0.92),
+                                      color: AppColors.accentRed,
                                       borderRadius: BorderRadius.circular(10),
                                       border: Border.all(
                                         color: AppColors.white,
@@ -489,9 +486,9 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                                       'SOLD',
                                       style: TextStyle(
                                         color: AppColors.white,
-                                        fontSize: 24,
+                                        fontSize: 26,
                                         fontWeight: FontWeight.w900,
-                                        letterSpacing: 3,
+                                        letterSpacing: 3.5,
                                       ),
                                     ),
                                   ),
