@@ -428,7 +428,7 @@ async function main() {
     update: {},
     create: {
       key: 'listing_moderation',
-      value: { autoApprove: false, freePostLimit: 5, postFeePkr: 50 },
+      value: { autoApprove: false, autoReview: true, autoReviewDelayMinutes: 5, freePostLimit: 5, postFeePkr: 50 },
       description: 'Controls listing approval mode and posting limits',
     },
   });

@@ -258,7 +258,28 @@ export function SettingsPage() {
                 className="w-full px-3 py-2 rounded-xl border border-slate-300"
               />
             </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">
+                Minutes Before Automatic Check
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={Number(mod.autoReviewDelayMinutes ?? 5)}
+                onChange={(e) => updateField('listing_moderation', 'autoReviewDelayMinutes', Number(e.target.value))}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300"
+              />
+            </div>
             <div className="flex flex-col justify-center gap-2 pt-3">
+              <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={mod.autoReview !== false}
+                  onChange={(e) => updateField('listing_moderation', 'autoReview', e.target.checked)}
+                  className="accent-[#176b45] w-4 h-4"
+                />
+                Check new ads automatically and publish the good ones
+              </label>
               <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
                 <input
                   type="checkbox"
@@ -266,7 +287,7 @@ export function SettingsPage() {
                   onChange={(e) => updateField('listing_moderation', 'autoApprove', e.target.checked)}
                   className="accent-[#176b45] w-4 h-4"
                 />
-                Auto-Approve Free Listings
+                Publish every ad at once, without any check
               </label>
               <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
                 <input

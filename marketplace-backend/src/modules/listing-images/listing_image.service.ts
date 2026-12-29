@@ -159,12 +159,11 @@ export class ListingImageService {
         }
 
         const nextStatus = await reviewStatusAfterSellerEdit(tx, listing, true);
-        if (nextStatus) {
-          await tx.listing.update({
-            where: { id: listingId },
-            data: { status: nextStatus },
-          });
-        }
+        // Also marks a waiting ad as changed, so it is checked with its photos.
+        await tx.listing.update({
+          where: { id: listingId },
+          data: { status: nextStatus, updatedAt: new Date() },
+        });
 
         return created;
       });

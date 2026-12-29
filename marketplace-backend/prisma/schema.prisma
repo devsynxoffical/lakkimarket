@@ -438,6 +438,8 @@ model Listing {
   videoDurationSeconds Int?          @map("video_duration_seconds")
   announcementColor Int?             @map("announcement_color")
   viewsCount        Int              @default(0) @map("views_count")
+  autoReviewedAt    DateTime?        @map("auto_reviewed_at")
+  autoReviewNote    String?          @map("auto_review_note")
   expiresAt     DateTime?        @map("expires_at")
   deletedAt     DateTime?        @map("deleted_at")
   createdAt     DateTime         @default(now()) @map("created_at")

@@ -698,10 +698,39 @@ export class AdminService {
     };
   }
 
+  /**
+   * Publishes an ad that passed the automatic check. Returns false when the
+   * ad changed after [checkedVersion], the `updatedAt` that was checked.
+   */
+  async autoApproveListing(
+    listingId: string,
+    checkedVersion: Date,
+  ): Promise<boolean> {
+    try {
+      await this.moderateListing(
+        listingId,
+        null,
+        { status: ListingStatus.APPROVED, reason: 'Passed automatic check' },
+        checkedVersion,
+      );
+      return true;
+    } catch (err) {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2025'
+      ) {
+        return false;
+      }
+      throw err;
+    }
+  }
+
+  /** [moderatorId] is null for the automatic check. */
   async moderateListing(
     listingId: string,
-    moderatorId: string,
+    moderatorId: string | null,
     input: ModerateListingInput,
+    checkedVersion?: Date,
   ) {
     if (!uuidRegex.test(listingId)) {
       throw new AppError(400, 'Invalid listing ID');
@@ -735,8 +764,13 @@ export class AdminService {
       }
 
       const updated = await tx.listing.update({
-        where: { id: listingId },
-        data: { status: input.status },
+        where: {
+          id: listingId,
+          ...(checkedVersion
+            ? { status: ListingStatus.PENDING, updatedAt: checkedVersion }
+            : {}),
+        },
+        data: { status: input.status, autoReviewNote: null },
       });
 
       if (
@@ -762,7 +796,7 @@ export class AdminService {
 
       await tx.moderationHistory.create({
         data: {
-          moderatorId,
+          moderatorId: moderatorId ?? existing.sellerId,
           targetType: 'LISTING',
           targetId: listingId,
           previousStatus: existing.status,
@@ -771,19 +805,21 @@ export class AdminService {
         },
       });
 
-      await tx.adminLog.create({
-        data: {
-          adminId: moderatorId,
-          action: 'LISTING_MODERATED',
-          targetType: 'LISTING',
-          targetId: listingId,
-          metadata: {
-            previousStatus: existing.status,
-            newStatus: input.status,
-            reason: input.reason ?? null,
-          } as Prisma.InputJsonValue,
-        },
-      });
+      if (moderatorId) {
+        await tx.adminLog.create({
+          data: {
+            adminId: moderatorId,
+            action: 'LISTING_MODERATED',
+            targetType: 'LISTING',
+            targetId: listingId,
+            metadata: {
+              previousStatus: existing.status,
+              newStatus: input.status,
+              reason: input.reason ?? null,
+            } as Prisma.InputJsonValue,
+          },
+        });
+      }
 
       if (
         input.status === ListingStatus.APPROVED ||

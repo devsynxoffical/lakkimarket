@@ -1232,7 +1232,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                 .byId(widget.editingListing!.id)
                                 ?.status ==
                             PostStatus.pendingApproval
-                        ? 'Post updated. Buyers will see it after admin approval.'
+                        ? 'Post updated. It is being reviewed and will go live again shortly.'
                         : 'Post updated!',
           ),
           backgroundColor: result.mediaUploadFailed
@@ -1292,7 +1292,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         content: Text(
           result.mediaUploadFailed
               ? 'Your ad was submitted, but some photos or video could not be uploaded. Please check your internet connection, then edit this ad and add them again.'
-              : 'Your ad has been submitted and will be published after admin approval.',
+              : 'Your ad is being reviewed. If everything is okay, it will go live in a few minutes.',
         ),
         actions: [
           ElevatedButton(

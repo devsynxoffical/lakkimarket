@@ -328,6 +328,11 @@ export function ListingsPage() {
                                 </span>
                               )}
                             </div>
+                            {item.status === 'PENDING' && item.autoReviewNote && (
+                              <p className="mt-1 text-xs font-semibold text-[#c81010]">
+                                Needs your review: {item.autoReviewNote}
+                              </p>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -687,6 +692,12 @@ export function ListingsPage() {
                 </div>
               </div>
             </div>
+
+            {detail.status === 'PENDING' && detail.autoReviewNote && (
+              <div className="p-4 rounded-2xl bg-red-50/60 border border-red-200 text-xs font-semibold text-[#c81010]">
+                Needs your review: {detail.autoReviewNote}
+              </div>
+            )}
 
             {/* Reports & Moderation History */}
             {!detailLoading &&

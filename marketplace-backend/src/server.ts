@@ -3,6 +3,7 @@ import { createApp } from './app';
 import { prisma } from './config/database';
 import { env } from './config/env';
 import { defaultFirebaseMessagingProvider } from './config/firebase';
+import { startAutoReviewScheduler } from './jobs/auto_review_scheduler';
 import { startSubscriptionScheduler } from './jobs/subscription_scheduler';
 import { createChatSocketServer } from './sockets/chat.socket';
 
@@ -16,6 +17,8 @@ async function bootstrap() {
     defaultFirebaseMessagingProvider,
   );
 
+  const stopAutoReview = startAutoReviewScheduler(prisma);
+
   server.listen(env.PORT, () => {
     console.log(
       `[lakki-market-backend] listening on port ${env.PORT} (${env.NODE_ENV})`,
@@ -25,6 +28,7 @@ async function bootstrap() {
   const shutdown = async (signal: string) => {
     console.log(`[lakki-market-backend] ${signal} received, shutting down...`);
     stopScheduler();
+    stopAutoReview();
     io.close();
     server.close(async () => {
       await prisma.$disconnect();

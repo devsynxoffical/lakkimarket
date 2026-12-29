@@ -132,6 +132,7 @@ export interface AdminListing {
   whatsappPhone?: string | null;
   videoUrl?: string | null;
   viewsCount: number;
+  autoReviewNote?: string | null;
   expiresAt: string | null;
   createdAt: string;
   images?: AdminListingImage[];
