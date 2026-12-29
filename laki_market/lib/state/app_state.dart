@@ -2152,6 +2152,35 @@ class AppState extends ChangeNotifier {
       _persistCustomListings();
       notifyListeners();
 
+      // Upload local photos & video in the background so Publish responds quickly.
+      unawaited(
+        _uploadListingMediaInBackground(
+          item: item,
+          remoteId: remoteId,
+          onMediaUploadFailed: onMediaUploadFailed,
+        ),
+      );
+      return null;
+    } catch (e) {
+      if (!isCreated) return 'Could not reach server: $e';
+      // The ad itself is saved on the server; only its media is missing.
+      mediaFailed = true;
+    }
+    if (mediaFailed) {
+      onMediaUploadFailed?.call();
+      _addMediaFailedNotification(item.title);
+      notifyListeners();
+    }
+    return null;
+  }
+
+  Future<void> _uploadListingMediaInBackground({
+    required ListingItem item,
+    required String remoteId,
+    void Function()? onMediaUploadFailed,
+  }) async {
+    var mediaFailed = false;
+    try {
       // 3. Upload real local photos to Cloudinary via backend multipart route
       final localImages = item.images
           .where((p) =>
@@ -2219,9 +2248,7 @@ class AppState extends ChangeNotifier {
         );
         if (!videoRes.ok) mediaFailed = true;
       }
-    } catch (e) {
-      if (!isCreated) return 'Could not reach server: $e';
-      // The ad itself is saved on the server; only its media is missing.
+    } catch (_) {
       mediaFailed = true;
     }
     if (mediaFailed) {
@@ -2229,7 +2256,6 @@ class AppState extends ChangeNotifier {
       _addMediaFailedNotification(item.title);
       notifyListeners();
     }
-    return null;
   }
 
   void _addMediaFailedNotification(String title) {
