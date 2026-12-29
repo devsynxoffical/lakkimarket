@@ -83,7 +83,7 @@ class _MyAppState extends State<MyApp> {
                       _appState.isUrdu ? TextDirection.rtl : TextDirection.ltr,
                   child: child ?? const SizedBox.shrink(),
                 ),
-              );
+              )=-
             },
             home: _appState.maintenanceMode
                 ? _MaintenanceLockScreen(

@@ -151,9 +151,12 @@ class _MainShellScreenState extends State<MainShellScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    AppTheme.applyNativeSystemBars(
-      AppTheme.systemUiOverlayStyleFor(context),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      AppTheme.applyNativeSystemBars(
+        AppTheme.systemUiOverlayStyleFor(context),
+      );
+    });
   }
 
   @override
