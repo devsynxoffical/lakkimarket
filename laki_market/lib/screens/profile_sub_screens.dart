@@ -371,27 +371,33 @@ class _MyPostCard extends StatelessWidget {
                             ),
                           ),
                           if (item.status == PostStatus.pendingPayment)
-                            Text(
-                              'Rs. 50 fee',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Rs. 50 fee',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                _MyPostMoreMenu(
+                                  item: item,
+                                  onEdit: () => _openEditScreen(context),
+                                  onDelete: () =>
+                                      _confirmDelete(context, state),
+                                ),
+                              ],
                             )
                           else
-                            IconButton(
-                              onPressed: () => _confirmDelete(context, state),
-                              icon: const Icon(
-                                Icons.delete_outline,
-                                size: 19,
-                                color: AppColors.accentRed,
-                              ),
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(),
-                              tooltip: 'Delete Post',
+                            _MyPostMoreMenu(
+                              item: item,
+                              onEdit: () => _openEditScreen(context),
+                              onDelete: () => _confirmDelete(context, state),
                             ),
                         ],
                       ),
@@ -603,6 +609,185 @@ class _MyPostCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _MyPostMoreMenu extends StatelessWidget {
+  const _MyPostMoreMenu({
+    required this.item,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final ListingItem item;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  Future<void> _handleAction(BuildContext context, String action) async {
+    final state = AppScope.of(context);
+    switch (action) {
+      case 'edit':
+        onEdit();
+      case 'activate':
+        final res = state.activatePost(item.id);
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              res.success
+                  ? (item.status == PostStatus.expired
+                      ? 'Ad republished for 30 days!'
+                      : 'Ad activated!')
+                  : (res.errorKey ?? 'Could not activate ad.'),
+            ),
+            backgroundColor:
+                res.success ? AppColors.primaryGreen : AppColors.accentRed,
+          ),
+        );
+      case 'deactivate':
+        final res = state.deactivatePost(item.id);
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              res.success
+                  ? 'Ad deactivated.'
+                  : (res.errorKey ?? 'Could not deactivate ad.'),
+            ),
+            backgroundColor:
+                res.success ? AppColors.primaryGreen : AppColors.accentRed,
+          ),
+        );
+      case 'sold':
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Mark as Sold?'),
+            content: Text(
+              'Mark "${item.title}" as sold? It will be moved from Home and Active search to Sold Items.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.accentRed,
+                ),
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('Mark as Sold'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed == true && context.mounted) {
+          final res = state.markAsSold(item.id);
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                res.success
+                    ? 'Marked as sold.'
+                    : (res.errorKey ?? 'Could not mark as sold.'),
+              ),
+              backgroundColor:
+                  res.success ? AppColors.primaryGreen : AppColors.accentRed,
+            ),
+          );
+        }
+      case 'delete':
+        onDelete();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canActivate = item.status == PostStatus.deactivated ||
+        item.status == PostStatus.expired;
+    final canDeactivate = item.status == PostStatus.active ||
+        item.status == PostStatus.pendingApproval;
+    final canMarkSold = item.status != PostStatus.sold;
+
+    return PopupMenuButton<String>(
+      icon: Icon(
+        Icons.more_vert,
+        size: 20,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(),
+      tooltip: 'Post Options',
+      onSelected: (action) => _handleAction(context, action),
+      itemBuilder: (context) => [
+        const PopupMenuItem<String>(
+          value: 'edit',
+          child: Row(
+            children: [
+              Icon(Icons.edit_outlined, size: 18),
+              SizedBox(width: 10),
+              Text('Edit'),
+            ],
+          ),
+        ),
+        if (canActivate)
+          PopupMenuItem<String>(
+            value: 'activate',
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.play_circle_outline,
+                  size: 18,
+                  color: AppColors.primaryGreen,
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  item.status == PostStatus.expired ? 'Republish' : 'Activate',
+                ),
+              ],
+            ),
+          ),
+        if (canDeactivate)
+          const PopupMenuItem<String>(
+            value: 'deactivate',
+            child: Row(
+              children: [
+                Icon(Icons.pause_circle_outline, size: 18),
+                SizedBox(width: 10),
+                Text('Deactivate'),
+              ],
+            ),
+          ),
+        if (canMarkSold)
+          const PopupMenuItem<String>(
+            value: 'sold',
+            child: Row(
+              children: [
+                Icon(Icons.sell_outlined, size: 18),
+                SizedBox(width: 10),
+                Text('Mark as Sold'),
+              ],
+            ),
+          ),
+        const PopupMenuItem<String>(
+          value: 'delete',
+          child: Row(
+            children: [
+              Icon(
+                Icons.delete_outline,
+                size: 18,
+                color: AppColors.accentRed,
+              ),
+              SizedBox(width: 10),
+              Text(
+                'Delete',
+                style: TextStyle(color: AppColors.accentRed),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
