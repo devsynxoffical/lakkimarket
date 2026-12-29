@@ -28,6 +28,7 @@ export const adminListingsQuerySchema = adminPaginationQuerySchema.extend({
   visibility: z.nativeEnum(ListingVisibility).optional(),
   categoryId: z.string().uuid().optional(),
   sellerId: z.string().uuid().optional(),
+  shopId: z.string().uuid().optional(),
   isFeatured: booleanQuerySchema.optional(),
   q: z.string().trim().max(100).optional(),
 });

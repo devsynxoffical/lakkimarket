@@ -443,6 +443,7 @@ export class AdminService {
       ...(query.visibility ? { visibility: query.visibility } : {}),
       ...(query.categoryId ? { categoryId: query.categoryId } : {}),
       ...(query.sellerId ? { sellerId: query.sellerId } : {}),
+      ...(query.shopId ? { shopId: query.shopId } : {}),
       ...(query.isFeatured !== undefined ? { isFeatured: query.isFeatured } : {}),
       ...(query.q
         ? {
@@ -1306,7 +1307,14 @@ export class AdminService {
         take: query.limit,
         include: {
           owner: { select: { id: true, name: true, email: true, phone: true } },
-          _count: { select: { listings: true, followers: true, reports: true } },
+          _count: {
+            select: {
+              // Deleted ads are not listed, so they do not count.
+              listings: { where: { deletedAt: null } },
+              followers: true,
+              reports: true,
+            },
+          },
         },
       }),
       this.prisma.shop.count({ where }),
@@ -1342,7 +1350,14 @@ export class AdminService {
         },
         subscriptions: { orderBy: { createdAt: 'desc' }, take: 10 },
         payments: { orderBy: { createdAt: 'desc' }, take: 10 },
-        _count: { select: { listings: true, followers: true, reports: true } },
+        _count: {
+            select: {
+              // Deleted ads are not listed, so they do not count.
+              listings: { where: { deletedAt: null } },
+              followers: true,
+              reports: true,
+            },
+          },
       },
     });
     if (!shop) throw new AppError(404, 'Shop not found');

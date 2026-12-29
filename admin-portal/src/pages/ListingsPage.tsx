@@ -72,7 +72,14 @@ function statusNote(ad: AdminListing): string | null {
   return null;
 }
 
-export function ListingsPage() {
+export function ListingsPage({
+  shopId,
+  header,
+}: {
+  /** Shows only the ads of this shop. */
+  shopId?: string;
+  header?: React.ReactNode;
+}) {
   const { hasRole } = useAuth();
   const { notify } = useToast();
   const [items, setItems] = useState<AdminListing[]>([]);
@@ -94,7 +101,13 @@ export function ListingsPage() {
 
   const search = useDebounced(q);
   const { loading, reload: load } = useLiveData(
-    () => adminApi.listListings({ status, visibility, q: search, limit: 50 }),
+    () => adminApi.listListings({
+        shopId,
+        status,
+        visibility,
+        q: search,
+        limit: shopId ? 100 : 50,
+      }),
     ({ items: next }) => {
       setItems(next);
       setSelected((prev) => prev.filter((id) => next.some((l) => l.id === id)));
@@ -106,7 +119,7 @@ export function ListingsPage() {
           : prev;
       });
     },
-    [status, visibility, search],
+    [shopId, status, visibility, search],
     'Failed to load listings',
   );
 
@@ -240,8 +253,12 @@ export function ListingsPage() {
 
   return (
     <PageShell
-      title="Listings & Ad Moderation"
-      subtitle="View listing photos, inspect complete user-style ad details, and moderate every marketplace or shop ad."
+      title={shopId ? 'Shop Details' : 'Listings & Ad Moderation'}
+      subtitle={
+        shopId
+          ? 'The shop and all its ads.'
+          : 'View listing photos, inspect complete user-style ad details, and moderate every marketplace or shop ad.'
+      }
       actions={
         selected.length > 0 && (
           <div className="flex items-center gap-2 bg-[#14181c] text-white px-3 py-1.5 rounded-2xl">
@@ -256,6 +273,8 @@ export function ListingsPage() {
         )
       }
     >
+      {header}
+
       <div className="flex flex-wrap items-center gap-2">
         {STATUS_TABS.map((tab) => (
           <button

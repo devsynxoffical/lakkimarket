@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { BadgeCheck, CalendarPlus, CheckCircle2, Pause, Search, XCircle } from 'lucide-react';
+import { BadgeCheck, CalendarPlus, CheckCircle2, Eye, Search, XCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { adminApi } from '../lib/api';
 import { useLiveData, useDebounced } from '../hooks/useLiveData';
 import { useToast } from '../context/ToastContext';
@@ -126,7 +127,12 @@ export function ShopsPage() {
                   <tr key={shop.id} className="hover:bg-slate-50/80">
                     <td className="p-4">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-[#14181c]">{shop.name}</span>
+                        <Link
+                          to={`/shops/${shop.id}`}
+                          className="font-bold text-[#14181c] hover:text-[#176B45] hover:underline"
+                        >
+                          {shop.name}
+                        </Link>
                         {shop.isVerified && (
                           <BadgeCheck className="w-4 h-4 text-blue-600 shrink-0" />
                         )}
@@ -155,6 +161,12 @@ export function ShopsPage() {
                     </td>
                     <td className="p-4">
                       <div className="flex items-center justify-end gap-1.5">
+                        <Link to={`/shops/${shop.id}`}>
+                          <Button size="sm" variant="outline">
+                            <Eye className="w-3.5 h-3.5" />
+                            Open Shop
+                          </Button>
+                        </Link>
                         {shop.approvalStatus !== 'APPROVED' && (
                           <Button
                             size="sm"

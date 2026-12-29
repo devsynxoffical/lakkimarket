@@ -7,6 +7,7 @@ import { AdminLayout } from './components/AdminLayout';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ListingsPage } from './pages/ListingsPage';
+import { ShopDetailPage } from './pages/ShopDetailPage';
 import { ShopsPage } from './pages/ShopsPage';
 import { UsersPage } from './pages/UsersPage';
 import { PaymentsPage } from './pages/PaymentsPage';
@@ -54,6 +55,7 @@ function ProtectedRoutes() {
         <Route path="/" element={<DashboardPage />} />
         <Route path="/listings" element={<ListingsPage />} />
         <Route path="/shops" element={<ShopsPage />} />
+        <Route path="/shops/:id" element={<ShopDetailPage />} />
         <Route path="/users" element={<UsersPage />} />
         <Route path="/payments" element={<PaymentsPage />} />
         <Route path="/verifications" element={<VerificationsPage />} />

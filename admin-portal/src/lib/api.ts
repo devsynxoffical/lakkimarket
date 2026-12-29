@@ -99,6 +99,7 @@ export const adminApi = {
       limit?: number;
       status?: string;
       visibility?: string;
+      shopId?: string;
       q?: string;
     } = {},
   ) {
@@ -219,6 +220,10 @@ export const adminApi = {
       'GET',
       `/api/v1/admin/shops${qs(params)}`,
     );
+  },
+
+  async getShop(id: string): Promise<AdminShop> {
+    return request<AdminShop>('GET', `/api/v1/admin/shops/${id}`);
   },
 
   async reviewShop(
