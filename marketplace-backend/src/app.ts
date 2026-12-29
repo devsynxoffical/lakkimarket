@@ -37,6 +37,10 @@ import { createShareRouter } from './modules/share/share.routes';
 import { createShopRouter } from './modules/shops/shop.routes';
 import { createUserRouter } from './modules/users/user.routes';
 import { sendSuccess } from './utils/api_response';
+import {
+  renderDeleteAccountHtml,
+  renderPrivacyPolicyHtml,
+} from './utils/legal_pages';
 
 export interface AppDependencies {
   prisma?: PrismaClient;
@@ -86,6 +90,14 @@ export function createApp(deps: AppDependencies = {}) {
       },
       'Lakki Market API is running',
     );
+  });
+
+  app.get('/privacy-policy', (_req, res) => {
+    return res.status(200).type('html').send(renderPrivacyPolicyHtml());
+  });
+
+  app.get(['/delete-account', '/data-deletion'], (_req, res) => {
+    return res.status(200).type('html').send(renderDeleteAccountHtml());
   });
 
   app.get('/api/v1/health', (_req, res) => {
