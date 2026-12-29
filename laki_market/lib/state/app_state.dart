@@ -1565,6 +1565,7 @@ class AppState extends ChangeNotifier {
   Future<BackendActionResult> submitSupportFeedback({
     required String type,
     required String message,
+    String contact = '',
   }) async {
     final trimmed = message.trim();
     if (trimmed.length < 5) {
@@ -1579,11 +1580,14 @@ class AppState extends ChangeNotifier {
         'targetId': _isLoggedIn ? _userId : 'guest',
         'reason': type,
         'details': trimmed,
+        if (contact.trim().isNotEmpty) 'contact': contact.trim(),
       });
       if (!resp.ok) {
         return BackendActionResult(
           success: false,
-          errorKey: resp.message ?? 'Unable to submit right now.',
+          errorKey: resp.statusCode == 0
+              ? 'Your message could not be sent. Please check your internet and try again.'
+              : resp.message ?? 'Your message could not be sent.',
         );
       }
     }

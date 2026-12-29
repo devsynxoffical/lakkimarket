@@ -1,6 +1,10 @@
 import { PrismaClient } from '@prisma/client';
 import { AppError } from '../../middleware/error_handler';
-import { ReportListingInput, ReportUserInput } from './report.validation';
+import {
+  ReportListingInput,
+  ReportUserInput,
+  SupportMessageInput,
+} from './report.validation';
 
 const uuidRegex =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -113,6 +117,29 @@ export class ReportAndBlockService {
         reason: input.reason,
         details: input.details ?? null,
       },
+    });
+  }
+
+  async createSupportMessage(
+    firebaseUid: string | null,
+    input: SupportMessageInput,
+  ) {
+    const sender = firebaseUid
+      ? await this.prisma.user.findUnique({
+          where: { firebaseUid },
+          select: { id: true },
+        })
+      : null;
+
+    return this.prisma.supportMessage.create({
+      data: {
+        reporterId: sender?.id ?? null,
+        type: input.targetType,
+        details: input.details,
+        // Signed-in users are reached through their account's details.
+        contact: sender ? null : input.contact || null,
+      },
+      select: { id: true, createdAt: true },
     });
   }
 

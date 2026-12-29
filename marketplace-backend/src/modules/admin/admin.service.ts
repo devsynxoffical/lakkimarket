@@ -204,6 +204,7 @@ export class AdminService {
       openListingReports,
       openUserReports,
       openShopReports,
+      openSupportMessages,
       pendingPayments,
       verifiedPaymentsCount,
       totalShops,
@@ -283,6 +284,11 @@ export class AdminService {
                 },
               })
           : undefined,
+      ),
+      safeCount(() =>
+        this.prisma.supportMessage.count({
+          where: { status: { in: [ReportStatus.OPEN, ReportStatus.UNDER_REVIEW] } },
+        }),
       ),
       this.prisma.payment.count({ where: { status: PaymentStatus.PENDING } }),
       safeCount(() =>
@@ -408,6 +414,7 @@ export class AdminService {
         openListingReports,
         openUserReports,
         openShopReports,
+        openSupportMessages,
       },
       payments: {
         pending: pendingPayments,
@@ -1691,6 +1698,77 @@ export class AdminService {
             status: input.status,
             resolutionNote: input.resolutionNote ?? null,
           } as Prisma.InputJsonValue,
+        },
+      });
+
+      return updated;
+    });
+  }
+
+  async listSupportMessages(query: AdminReportsQuery) {
+    const where: Prisma.SupportMessageWhereInput = query.status
+      ? { status: query.status }
+      : {};
+    const skip = (query.page - 1) * query.limit;
+
+    const [items, total] = await Promise.all([
+      this.prisma.supportMessage.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: query.limit,
+        include: {
+          reporter: {
+            select: { id: true, name: true, phone: true, email: true },
+          },
+        },
+      }),
+      this.prisma.supportMessage.count({ where }),
+    ]);
+
+    return {
+      items,
+      pagination: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / query.limit)),
+      },
+    };
+  }
+
+  async resolveSupportMessage(
+    reportId: string,
+    adminId: string,
+    input: ResolveReportInput,
+  ) {
+    if (!uuidRegex.test(reportId)) {
+      throw new AppError(400, 'Invalid report ID');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.supportMessage.findUnique({
+        where: { id: reportId },
+      });
+      if (!existing) throw new AppError(404, 'Support message not found');
+
+      const updated = await tx.supportMessage.update({
+        where: { id: reportId },
+        data: {
+          status: input.status,
+          resolvedById: adminId,
+          resolutionNote: input.resolutionNote ?? null,
+          resolvedAt: new Date(),
+        },
+      });
+
+      await tx.adminLog.create({
+        data: {
+          adminId,
+          action: 'SUPPORT_MESSAGE_RESOLVED',
+          targetType: 'SUPPORT_MESSAGE',
+          targetId: reportId,
+          metadata: { status: input.status } as Prisma.InputJsonValue,
         },
       });
 

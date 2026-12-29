@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Flag, Star, Trash2, XCircle } from 'lucide-react';
+import { CheckCircle2, Flag, MessageSquare, Star, Trash2, XCircle } from 'lucide-react';
 import { adminApi } from '../lib/api';
 import { useToast } from '../context/ToastContext';
 import type { AdminReport, AdminReview } from '../types/admin';
@@ -7,7 +7,7 @@ import { Button, Card, PageShell, StatusBadge } from '../components/ui';
 
 export function ReportsPage() {
   const { notify } = useToast();
-  const [tab, setTab] = useState<'listings' | 'users' | 'shops' | 'reviews'>('listings');
+  const [tab, setTab] = useState<'support' | 'listings' | 'users' | 'shops' | 'reviews'>('support');
   const [status, setStatus] = useState('OPEN');
   const [reports, setReports] = useState<AdminReport[]>([]);
   const [reviews, setReviews] = useState<AdminReview[]>([]);
@@ -20,7 +20,7 @@ export function ReportsPage() {
         const res = await adminApi.listReviews({ limit: 50 });
         setReviews(res.items);
       } else {
-        const res = await adminApi.listReports(tab, { status: status || undefined });
+        const res = await adminApi.listReports(tab, { status: status || undefined, limit: 50 });
         setReports(res.items);
       }
     } catch (err) {
@@ -58,12 +58,13 @@ export function ReportsPage() {
 
   return (
     <PageShell
-      title="Trust, Safety Reports & Reviews"
-      subtitle="Review and resolve user, listing, and shop abuse reports plus moderate seller reviews."
+      title="Support Messages, Reports & Reviews"
+      subtitle="Read messages sent from the app's Help & Support screen, review and resolve user, listing, and shop abuse reports plus moderate seller reviews."
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex flex-wrap bg-white p-1.5 rounded-2xl border border-slate-200 gap-1">
           {[
+            { id: 'support', label: 'Support Messages' },
             { id: 'listings', label: 'Listing Reports' },
             { id: 'users', label: 'User Reports' },
             { id: 'shops', label: 'Shop Reports' },
@@ -142,25 +143,35 @@ export function ReportsPage() {
             <Card className="p-8 text-center text-slate-500">Loading reports...</Card>
           ) : reports.length === 0 ? (
             <Card className="p-8 text-center text-slate-500">
-              No {tab} reports in this queue.
+              {tab === 'support' ? 'No support messages here.' : `No ${tab} reports in this queue.`}
             </Card>
           ) : (
             reports.map((r) => (
               <Card key={r.id} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <Flag className="w-4 h-4 text-[#c81010]" />
+                    {tab === 'support' ? (
+                      <MessageSquare className="w-4 h-4 text-[#176b45]" />
+                    ) : (
+                      <Flag className="w-4 h-4 text-[#c81010]" />
+                    )}
                     <span className="font-bold text-[#14181c]">
-                      {r.listing?.title || r.reportedUser?.name || r.shop?.name}
+                      {tab === 'support'
+                        ? r.reporter?.name || 'Guest'
+                        : r.listing?.title || r.reportedUser?.name || r.shop?.name}
                     </span>
                     <StatusBadge status={r.status} />
                     <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-red-50 text-[#c81010]">
-                      {r.reason}
+                      {r.type ?? r.reason}
                     </span>
                   </div>
-                  <p className="text-sm text-slate-600">{r.details || 'No details provided'}</p>
+                  <p className="text-sm text-slate-600 whitespace-pre-wrap break-words">{r.details || 'No details provided'}</p>
                   <p className="text-xs text-slate-400">
-                    Reported by {r.reporter?.name} • {r.createdAt.slice(0, 10)}
+                    {tab === 'support'
+                      ? [r.reporter?.phone, r.reporter?.email, r.contact].filter(Boolean).join(' • ') ||
+                        'No contact details'
+                      : `Reported by ${r.reporter?.name ?? 'Unknown'}`}{' '}
+                    • {r.createdAt.slice(0, 10)}
                   </p>
                 </div>
                 {(r.status === 'OPEN' || r.status === 'UNDER_REVIEW') && (

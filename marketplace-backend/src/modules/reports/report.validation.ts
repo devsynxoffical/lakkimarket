@@ -1,4 +1,4 @@
-import { ReportReason } from '@prisma/client';
+import { ReportReason, SupportMessageType } from '@prisma/client';
 import { z } from 'zod';
 
 export const blockUserSchema = z
@@ -27,5 +27,20 @@ export const reportListingSchema = z
   })
   .strict();
 
+/// The app sends `targetType: "SUPPORT_PROBLEM"` along with fields that are not
+/// needed here (`targetId`, `reason`); those are ignored.
+export const supportMessageSchema = z.object({
+  targetType: z
+    .enum(['SUPPORT_PROBLEM', 'SUPPORT_FEEDBACK', 'SUPPORT_SUGGESTION'])
+    .transform((v) => v.slice('SUPPORT_'.length) as SupportMessageType),
+  details: z
+    .string()
+    .trim()
+    .min(5, 'Please enter at least 5 characters.')
+    .max(2000, 'Your message is too long.'),
+  contact: z.string().trim().max(120).optional(),
+});
+
+export type SupportMessageInput = z.infer<typeof supportMessageSchema>;
 export type ReportUserInput = z.infer<typeof reportUserSchema>;
 export type ReportListingInput = z.infer<typeof reportListingSchema>;

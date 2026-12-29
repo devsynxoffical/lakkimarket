@@ -1,10 +1,12 @@
 import { PrismaClient, ReportReason } from '@prisma/client';
 import { NextFunction, Response, Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { FirebaseAuthProvider } from '../../config/firebase';
 import {
   AuthenticatedRequest,
   createAuthMiddleware,
+  extractBearerToken,
 } from '../../middleware/auth.middleware';
 import { AppError } from '../../middleware/error_handler';
 import { sendSuccess } from '../../utils/api_response';
@@ -13,6 +15,7 @@ import {
   blockUserSchema,
   reportListingSchema,
   reportUserSchema,
+  supportMessageSchema,
 } from './report.validation';
 
 export function createReportRouter(
@@ -22,6 +25,39 @@ export function createReportRouter(
   const router = Router();
   const { requireAuth } = createAuthMiddleware({ prisma, firebaseAuth });
   const service = new ReportAndBlockService(prisma);
+
+  // Guests and suspended users can write to support too, so a login is used
+  // when there is one but never required.
+  router.post(
+    '/',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      max: 60,
+      standardHeaders: true,
+      legacyHeaders: false,
+    }),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const payload = supportMessageSchema.parse(req.body ?? {});
+        let firebaseUid: string | null = null;
+        if (req.headers.authorization) {
+          try {
+            const token = extractBearerToken(req);
+            firebaseUid = (await firebaseAuth.verifyIdToken(token)).uid;
+          } catch {
+            // An expired login must not stop someone from reaching support.
+          }
+        }
+        const created = await service.createSupportMessage(
+          firebaseUid,
+          payload,
+        );
+        return sendSuccess(res, created, 'Message sent to support', 201);
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
 
   router.get(
     '/blocks',

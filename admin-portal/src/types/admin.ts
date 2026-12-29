@@ -78,6 +78,7 @@ export interface DashboardStats {
     openListingReports: number;
     openUserReports: number;
     openShopReports: number;
+    openSupportMessages?: number;
   };
   payments: {
     pending: number;
@@ -240,13 +241,22 @@ export interface AdminVerificationItem {
 
 export interface AdminReport {
   id: string;
-  reason: string;
+  reason?: string;
+  /** Support messages only. */
+  type?: 'PROBLEM' | 'FEEDBACK' | 'SUGGESTION';
+  /** Phone or email that a guest left with a support message. */
+  contact?: string | null;
   details: string | null;
   status: ReportStatus;
   resolutionNote?: string | null;
   conversationId?: string | null;
   createdAt: string;
-  reporter: { id: string; name: string };
+  reporter: {
+    id: string;
+    name: string;
+    phone?: string | null;
+    email?: string | null;
+  } | null;
   listing?: { id: string; title: string; status: string };
   reportedUser?: { id: string; name: string; status: string };
   shop?: { id: string; name: string; city: string; approvalStatus: string };

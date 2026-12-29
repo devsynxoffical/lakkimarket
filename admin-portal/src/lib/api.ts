@@ -415,7 +415,7 @@ export const adminApi = {
 
   // Reports & Reviews
   async listReports(
-    type: 'listings' | 'users' | 'shops',
+    type: 'support' | 'listings' | 'users' | 'shops',
     params: { status?: string; page?: number; limit?: number } = {},
   ) {
     return request<PaginatedResponse<AdminReport>>(
@@ -425,7 +425,7 @@ export const adminApi = {
   },
 
   async resolveReport(
-    type: 'listings' | 'users' | 'shops',
+    type: 'support' | 'listings' | 'users' | 'shops',
     id: string,
     payload: { status: string; resolutionNote?: string },
   ) {

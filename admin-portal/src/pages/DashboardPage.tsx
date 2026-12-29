@@ -153,16 +153,18 @@ export function DashboardPage() {
     },
     {
       to: '/reports',
-      label: 'Open abuse reports',
+      label: 'Support messages & reports',
       count:
         (stats?.reports.openListingReports ?? 0) +
         (stats?.reports.openUserReports ?? 0) +
-        (stats?.reports.openShopReports ?? 0),
+        (stats?.reports.openShopReports ?? 0) +
+        (stats?.reports.openSupportMessages ?? 0),
       icon: Flag,
       urgent:
         (stats?.reports.openListingReports ?? 0) +
           (stats?.reports.openUserReports ?? 0) +
-          (stats?.reports.openShopReports ?? 0) >
+          (stats?.reports.openShopReports ?? 0) +
+          (stats?.reports.openSupportMessages ?? 0) >
         0,
     },
   ];

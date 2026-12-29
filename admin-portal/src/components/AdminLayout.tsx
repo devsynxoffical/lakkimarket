@@ -51,7 +51,7 @@ const navGroups = [
       { to: '/verifications', icon: BadgeCheck, label: 'ID Verification' },
       { to: '/packages', icon: Package, label: 'Packages' },
       { to: '/promotions', icon: Sparkles, label: 'Promotions' },
-      { to: '/reports', icon: Flag, label: 'Reports & Reviews' },
+      { to: '/reports', icon: Flag, label: 'Support & Reports' },
     ],
   },
   {
@@ -113,7 +113,8 @@ export function AdminLayout() {
       '/reports':
         (stats.reports.openListingReports ?? 0) +
         (stats.reports.openUserReports ?? 0) +
-        (stats.reports.openShopReports ?? 0),
+        (stats.reports.openShopReports ?? 0) +
+        (stats.reports.openSupportMessages ?? 0),
     };
   }, [stats]);
 

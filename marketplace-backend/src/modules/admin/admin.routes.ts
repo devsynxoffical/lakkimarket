@@ -679,6 +679,41 @@ export function createAdminRouter(
   );
 
   router.get(
+    '/reports/support',
+    requireAuth,
+    requireRole(RoleName.MODERATOR, RoleName.ADMIN, RoleName.SUPER_ADMIN),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const query = adminReportsQuerySchema.parse(req.query);
+        const result = await service.listSupportMessages(query);
+        return sendSuccess(res, result, 'Support messages fetched');
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.patch(
+    '/reports/support/:id',
+    requireAuth,
+    requireRole(RoleName.MODERATOR, RoleName.ADMIN, RoleName.SUPER_ADMIN),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) throw new AppError(401, 'Authentication required');
+        const payload = resolveReportSchema.parse(req.body ?? {});
+        const updated = await service.resolveSupportMessage(
+          String(req.params.id),
+          req.authUser.id,
+          payload,
+        );
+        return sendSuccess(res, updated, 'Support message updated');
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.get(
     '/conversations/:id',
     requireAuth,
     requireRole(RoleName.MODERATOR, RoleName.ADMIN, RoleName.SUPER_ADMIN),

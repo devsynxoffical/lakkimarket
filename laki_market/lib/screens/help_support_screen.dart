@@ -198,47 +198,80 @@ class HelpSupportScreen extends StatelessWidget {
     String type,
   ) {
     final ctrl = TextEditingController();
+    final contactCtrl = TextEditingController();
+    var sending = false;
+    String? error;
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Submit $type'),
-        content: TextField(
-          controller: ctrl,
-          maxLines: 4,
-          decoration: InputDecoration(
-            hintText: 'Describe your $type here...',
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final res = await state.submitSupportFeedback(
-                type: type,
-                message: ctrl.text,
-              );
-              if (!ctx.mounted) return;
-              if (!res.success) {
-                ScaffoldMessenger.of(ctx).showSnackBar(
-                  SnackBar(
-                    content: Text(res.errorKey ?? 'Please enter details.'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('Submit $type'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: ctrl,
+                  maxLines: 4,
+                  maxLength: 2000,
+                  decoration: InputDecoration(
+                    hintText: 'Describe your $type here...',
+                    errorText: error,
+                    errorMaxLines: 3,
+                    border: const OutlineInputBorder(),
                   ),
-                );
-                return;
-              }
-              Navigator.of(ctx).pop();
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('$type submitted. Thank you!')),
-              );
-            },
-            child: const Text('Submit'),
+                ),
+                if (!state.isLoggedIn) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: contactCtrl,
+                    maxLength: 120,
+                    decoration: const InputDecoration(
+                      labelText: 'Phone or email (optional)',
+                      helperText: 'So we can reply to you',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: sending
+                  ? null
+                  : () async {
+                      setDialogState(() {
+                        sending = true;
+                        error = null;
+                      });
+                      final res = await state.submitSupportFeedback(
+                        type: type,
+                        message: ctrl.text,
+                        contact: contactCtrl.text,
+                      );
+                      if (!ctx.mounted) return;
+                      if (!res.success) {
+                        setDialogState(() {
+                          sending = false;
+                          error = res.errorKey ?? 'Please enter details.';
+                        });
+                        return;
+                      }
+                      Navigator.of(ctx).pop();
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('$type submitted. Thank you!')),
+                      );
+                    },
+              child: Text(sending ? 'Sending...' : 'Submit'),
+            ),
+          ],
+        ),
       ),
     );
   }
