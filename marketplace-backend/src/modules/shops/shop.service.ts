@@ -41,7 +41,6 @@ import {
   CreateShopProductInput,
   RenewShopSubscriptionInput,
   SearchShopsQuery,
-  SubmitShopVerificationInput,
   UpdateShopInput,
   UpdateShopProductInput,
 } from './shop.validation';
@@ -786,22 +785,67 @@ export class ShopService {
     return updated;
   }
 
-  private normalizePrivateKey(rawKey: string, prefix: string): string {
-    const trimmed = rawKey.trim();
-    if (/^https?:\/\//i.test(trimmed)) {
+  /** Stores the CNIC front, CNIC back and selfie, sent in that order. */
+  private async storeIdPhotos(
+    folder: string,
+    files: Express.Multer.File[] | undefined,
+  ) {
+    if (files?.length !== 3) {
       throw new AppError(
         400,
-        'Identity documents must be stored as private storage keys, not public URLs',
+        'Send photos of your CNIC front, CNIC back and a selfie. If you did, please update the app.',
       );
     }
-    return trimmed.startsWith('private/kyc/')
-      ? trimmed
-      : `private/kyc/${prefix}/${trimmed.replace(/^\/+/, '')}`;
+    files.forEach(validateUploadedImageFile);
+    const stamp = Date.now();
+    const results = await Promise.allSettled(
+      ['cnic-front', 'cnic-back', 'selfie'].map((name, i) =>
+        this.cloudinary.uploadPrivateImage(files[i].buffer, {
+          folder: `lakki-market/kyc/${folder}`,
+          publicId: `${name}_${stamp}`,
+        }),
+      ),
+    );
+    const failed = results.find((r) => r.status === 'rejected');
+    if (failed) {
+      for (const r of results) {
+        if (r.status === 'fulfilled') {
+          await this.cloudinary.deletePrivateImage(r.value).catch(() => {});
+        }
+      }
+      throw failed.reason;
+    }
+    const [cnicFrontKey, cnicBackKey, selfieKey] = results.map(
+      (r) => (r as PromiseFulfilledResult<string>).value,
+    );
+    return { cnicFrontKey, cnicBackKey, selfieKey };
+  }
+
+  /** One ID photo of a submission, for admins only. */
+  async adminReadIdPhoto(
+    kind: 'shops' | 'users',
+    verificationId: string,
+    photo: 'cnicFrontKey' | 'cnicBackKey' | 'selfieKey',
+  ) {
+    if (!uuidRegex.test(verificationId)) {
+      throw new AppError(400, 'Invalid verification ID');
+    }
+    const where = { id: verificationId };
+    const record =
+      kind === 'shops'
+        ? await this.prisma.shopVerification.findUnique({ where })
+        : await this.prisma.userVerification.findUnique({ where });
+    if (!record) throw new AppError(404, 'Verification not found');
+    // Older app versions sent only the photo's location on the phone.
+    if (record[photo].startsWith('private/')) {
+      throw new AppError(404, 'This photo never reached the server');
+    }
+    return this.cloudinary.readPrivateImage(record[photo]);
   }
 
   async submitShopVerification(
     ownerId: string,
-    input: SubmitShopVerificationInput,
+    files: Express.Multer.File[] | undefined,
   ) {
     const shop = await this.prisma.shop.findUnique({ where: { ownerId } });
     if (!shop) {
@@ -820,27 +864,14 @@ export class ShopService {
       );
     }
 
-    const cnicFrontKey = this.normalizePrivateKey(
-      input.cnicFrontKey,
-      `${shop.id}/cnic-front`,
-    );
-    const cnicBackKey = this.normalizePrivateKey(
-      input.cnicBackKey,
-      `${shop.id}/cnic-back`,
-    );
-    const selfieKey = this.normalizePrivateKey(
-      input.selfieKey,
-      `${shop.id}/selfie`,
-    );
+    const photoKeys = await this.storeIdPhotos(`shops/${shop.id}`, files);
 
     const verification = await this.prisma.$transaction(async (tx) => {
       const record = await tx.shopVerification.create({
         data: {
           shopId: shop.id,
           ownerId,
-          cnicFrontKey,
-          cnicBackKey,
-          selfieKey,
+          ...photoKeys,
           status: ShopVerificationStatus.PENDING,
         },
       });
@@ -1008,7 +1039,7 @@ export class ShopService {
 
   async submitUserVerification(
     userId: string,
-    input: SubmitShopVerificationInput,
+    files: Express.Multer.File[] | undefined,
   ) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -1025,26 +1056,13 @@ export class ShopService {
       );
     }
 
-    const cnicFrontKey = this.normalizePrivateKey(
-      input.cnicFrontKey,
-      `users/${userId}/cnic-front`,
-    );
-    const cnicBackKey = this.normalizePrivateKey(
-      input.cnicBackKey,
-      `users/${userId}/cnic-back`,
-    );
-    const selfieKey = this.normalizePrivateKey(
-      input.selfieKey,
-      `users/${userId}/selfie`,
-    );
+    const photoKeys = await this.storeIdPhotos(`users/${userId}`, files);
 
     const verification = await this.prisma.$transaction(async (tx) => {
       const record = await tx.userVerification.create({
         data: {
           userId,
-          cnicFrontKey,
-          cnicBackKey,
-          selfieKey,
+          ...photoKeys,
           status: ShopVerificationStatus.PENDING,
         },
       });

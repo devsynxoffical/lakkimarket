@@ -63,14 +63,6 @@ export const adminReviewShopSchema = z.object({
   rejectionReason: z.string().trim().max(300).optional(),
 });
 
-export const submitShopVerificationSchema = z
-  .object({
-    cnicFrontKey: z.string().trim().min(5).max(500),
-    cnicBackKey: z.string().trim().min(5).max(500),
-    selfieKey: z.string().trim().min(5).max(500),
-  })
-  .strict();
-
 export const adminReviewShopVerificationSchema = z
   .object({
     status: z.enum(['VERIFIED', 'REJECTED']),
@@ -81,7 +73,6 @@ export const adminReviewShopVerificationSchema = z
 export type CreateShopInput = z.infer<typeof createShopSchema>;
 export type ApplyShopInput = z.infer<typeof applyShopSchema>;
 export type RenewShopSubscriptionInput = z.infer<typeof renewShopSubscriptionSchema>;
-export type SubmitShopVerificationInput = z.infer<typeof submitShopVerificationSchema>;
 export type AdminReviewShopVerificationInput = z.infer<
   typeof adminReviewShopVerificationSchema
 >;

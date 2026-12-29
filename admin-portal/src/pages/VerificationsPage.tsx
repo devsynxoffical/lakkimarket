@@ -5,6 +5,72 @@ import { useToast } from '../context/ToastContext';
 import type { AdminVerificationItem } from '../types/admin';
 import { Button, Card, Modal, PageShell, StatusBadge } from '../components/ui';
 
+const ID_PHOTOS = [
+  { label: 'CNIC Front', photo: 'cnic-front' },
+  { label: 'CNIC Back', photo: 'cnic-back' },
+  { label: 'Live Selfie', photo: 'selfie' },
+] as const;
+
+function IdPhoto({
+  kind,
+  id,
+  photo,
+  label,
+}: {
+  kind: 'shops' | 'users';
+  id: string;
+  photo: (typeof ID_PHOTOS)[number]['photo'];
+  label: string;
+}) {
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState('');
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    let objectUrl = '';
+    let active = true;
+    adminApi
+      .getIdPhoto(kind, id, photo)
+      .then((blob) => {
+        if (!active) return;
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Could not load the photo');
+        }
+      });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [kind, id, photo]);
+
+  return (
+    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+      <p className="font-bold text-slate-700 mb-1">{label}</p>
+      {url ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          title="View full photo"
+          className="block w-full cursor-pointer"
+        >
+          <img src={url} alt={label} className="w-full h-28 object-cover rounded-lg" />
+        </button>
+      ) : (
+        <p className={error ? 'text-[#c81010]' : 'text-slate-500'}>
+          {error || 'Loading...'}
+        </p>
+      )}
+      <Modal open={open} onClose={() => setOpen(false)} title={label} maxWidth="max-w-4xl">
+        <img src={url} alt={label} className="w-full max-h-[70vh] object-contain" />
+      </Modal>
+    </div>
+  );
+}
+
 export function VerificationsPage() {
   const { notify } = useToast();
   const [tab, setTab] = useState<'shops' | 'users'>('shops');
@@ -127,20 +193,14 @@ export function VerificationsPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-                {[
-                  { label: 'CNIC Front', key: item.cnicFrontKey },
-                  { label: 'CNIC Back', key: item.cnicBackKey },
-                  { label: 'Live Selfie', key: item.selfieKey },
-                ].map((doc) => (
-                  <div
-                    key={doc.label}
-                    className="p-3 rounded-xl bg-slate-50 border border-slate-200"
-                  >
-                    <p className="font-bold text-slate-700 mb-1">{doc.label}</p>
-                    <p className="font-mono text-[10px] text-slate-500 break-all">
-                      {doc.key}
-                    </p>
-                  </div>
+                {ID_PHOTOS.map(({ label, photo }) => (
+                  <IdPhoto
+                    key={photo}
+                    kind={item.shopId ? 'shops' : 'users'}
+                    id={item.id}
+                    photo={photo}
+                    label={label}
+                  />
                 ))}
               </div>
 

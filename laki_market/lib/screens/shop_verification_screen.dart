@@ -39,7 +39,7 @@ class _ShopVerificationScreenState extends State<ShopVerificationScreen> {
     }
   }
 
-  void _submit(ShopModel shop) {
+  Future<void> _submit(ShopModel shop) async {
     if (_cnicFrontPath.trim().isEmpty ||
         _cnicBackPath.trim().isEmpty ||
         _selfiePath.trim().isEmpty) {
@@ -54,12 +54,13 @@ class _ShopVerificationScreenState extends State<ShopVerificationScreen> {
     }
 
     setState(() => _submitting = true);
-    final res = AppScope.of(context).submitShopVerification(
+    final res = await AppScope.of(context).submitShopVerification(
       shopId: shop.id,
       cnicFrontPath: _cnicFrontPath,
       cnicBackPath: _cnicBackPath,
       selfiePath: _selfiePath,
     );
+    if (!mounted) return;
     setState(() => _submitting = false);
 
     if (!res.success) {
@@ -69,7 +70,7 @@ class _ShopVerificationScreenState extends State<ShopVerificationScreen> {
           'Your verification request is already pending review.',
         'public_url_not_allowed' =>
           'Documents must be uploaded securely, not via public URLs.',
-        _ => 'Unable to submit verification documents.',
+        _ => res.messageOr('Unable to submit verification documents.'),
       };
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       return;
@@ -295,7 +296,7 @@ class _ShopVerificationScreenState extends State<ShopVerificationScreen> {
               icon: const Icon(Icons.verified_user_outlined),
               label: Text(
                 _submitting
-                    ? 'Submitting...'
+                    ? 'Sending photos...'
                     : status == ShopVerificationStatus.rejected
                         ? 'Resubmit Verification'
                         : 'Submit for Verification',
@@ -428,7 +429,7 @@ class _UserVerificationScreenState extends State<UserVerificationScreen> {
     }
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (_cnicFrontPath.trim().isEmpty ||
         _cnicBackPath.trim().isEmpty ||
         _selfiePath.trim().isEmpty) {
@@ -443,11 +444,12 @@ class _UserVerificationScreenState extends State<UserVerificationScreen> {
     }
 
     setState(() => _submitting = true);
-    final res = AppScope.of(context).submitUserVerification(
+    final res = await AppScope.of(context).submitUserVerification(
       cnicFrontPath: _cnicFrontPath,
       cnicBackPath: _cnicBackPath,
       selfiePath: _selfiePath,
     );
+    if (!mounted) return;
     setState(() => _submitting = false);
 
     if (!res.success) {
@@ -457,7 +459,7 @@ class _UserVerificationScreenState extends State<UserVerificationScreen> {
           'Your verification request is already pending review.',
         'public_url_not_allowed' =>
           'Documents must be uploaded securely, not via public URLs.',
-        _ => 'Unable to submit verification documents.',
+        _ => res.messageOr('Unable to submit verification documents.'),
       };
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       return;
@@ -673,7 +675,7 @@ class _UserVerificationScreenState extends State<UserVerificationScreen> {
               icon: const Icon(Icons.verified_user_outlined),
               label: Text(
                 _submitting
-                    ? 'Submitting...'
+                    ? 'Sending photos...'
                     : status == ShopVerificationStatus.rejected
                         ? 'Resubmit Verification'
                         : 'Submit for Verification',

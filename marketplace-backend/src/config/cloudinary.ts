@@ -19,6 +19,15 @@ export interface CloudinaryProvider {
     options: CloudinaryUploadOptions,
   ): Promise<CloudinaryUploadResult>;
   deleteImage(publicId: string): Promise<void>;
+  /** Stores a photo that has no public link. Returns its storage key. */
+  uploadPrivateImage(
+    buffer: Buffer,
+    options: CloudinaryUploadOptions,
+  ): Promise<string>;
+  readPrivateImage(
+    publicId: string,
+  ): Promise<{ data: Buffer; contentType: string }>;
+  deletePrivateImage(publicId: string): Promise<void>;
   uploadVideo?(
     buffer: Buffer,
     options: CloudinaryUploadOptions,
@@ -96,6 +105,74 @@ export async function deleteImageFromCloudinary(publicId: string): Promise<void>
   await cloudinary.uploader.destroy(publicId, { resource_type: 'image' });
 }
 
+// "authenticated" files can only be opened with a link signed by this server.
+const PRIVATE_IMAGE = {
+  resource_type: 'image',
+  type: 'authenticated',
+} as const;
+
+export async function uploadPrivateImageToCloudinary(
+  buffer: Buffer,
+  options: CloudinaryUploadOptions,
+): Promise<string> {
+  ensureCloudinaryConfigured();
+
+  return new Promise<string>((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        ...PRIVATE_IMAGE,
+        folder: options.folder,
+        public_id: options.publicId,
+        overwrite: false,
+        unique_filename: false,
+      },
+      (error, result) => {
+        if (error || !result) {
+          return reject(
+            new AppError(
+              502,
+              `Image upload to Cloudinary failed: ${error?.message ?? 'Unknown error'}`,
+            ),
+          );
+        }
+        return resolve(result.public_id);
+      },
+    );
+    stream.end(buffer);
+  });
+}
+
+/** Reads the photo here so that its signed link never leaves the server. */
+export async function readPrivateImageFromCloudinary(
+  publicId: string,
+): Promise<{ data: Buffer; contentType: string }> {
+  ensureCloudinaryConfigured();
+  const url = cloudinary.url(publicId, {
+    ...PRIVATE_IMAGE,
+    sign_url: true,
+    secure: true,
+  });
+  const res = await fetch(url, { signal: AbortSignal.timeout(20_000) }).catch(
+    () => null,
+  );
+  if (!res?.ok) throw new AppError(502, 'Could not load the photo');
+  return {
+    data: Buffer.from(await res.arrayBuffer()),
+    contentType: res.headers.get('content-type') ?? 'image/jpeg',
+  };
+}
+
+export async function deletePrivateImageFromCloudinary(
+  publicId: string,
+): Promise<void> {
+  if (!isCloudinaryConfigured() || !publicId) return;
+  ensureCloudinaryConfigured();
+  await cloudinary.uploader.destroy(publicId, {
+    ...PRIVATE_IMAGE,
+    invalidate: true,
+  });
+}
+
 export async function uploadVideoToCloudinary(
   buffer: Buffer,
   options: CloudinaryUploadOptions,
@@ -141,6 +218,9 @@ export const defaultCloudinaryProvider: CloudinaryProvider = {
   isConfigured: isCloudinaryConfigured,
   uploadImage: uploadImageToCloudinary,
   deleteImage: deleteImageFromCloudinary,
+  uploadPrivateImage: uploadPrivateImageToCloudinary,
+  readPrivateImage: readPrivateImageFromCloudinary,
+  deletePrivateImage: deletePrivateImageFromCloudinary,
   uploadVideo: uploadVideoToCloudinary,
   deleteVideo: deleteVideoFromCloudinary,
 };

@@ -455,6 +455,36 @@ export function createAdminRouter(
     },
   );
 
+  const idPhotoKeys = {
+    'cnic-front': 'cnicFrontKey',
+    'cnic-back': 'cnicBackKey',
+    selfie: 'selfieKey',
+  } as const;
+
+  router.get(
+    '/verifications/:kind(shops|users)/:id/photos/:photo(cnic-front|cnic-back|selfie)',
+    requireAuth,
+    requireRole(RoleName.ADMIN, RoleName.SUPER_ADMIN),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const shopService = new ShopService(
+          prisma,
+          firebaseMessaging,
+          cloudinary,
+        );
+        const photo = await shopService.adminReadIdPhoto(
+          req.params.kind as 'shops' | 'users',
+          String(req.params.id),
+          idPhotoKeys[req.params.photo as keyof typeof idPhotoKeys],
+        );
+        res.set('Cache-Control', 'no-store');
+        return res.type(photo.contentType).send(photo.data);
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
   router.get(
     '/shops/:id/verification',
     requireAuth,

@@ -152,7 +152,28 @@ export class UserService {
       }
     });
 
+    await this.deleteIdPhotos(userId).catch((err) => {
+      console.error(`Could not delete ID photos of user ${userId}:`, err);
+    });
     await this.firebaseAuth.deleteUser(firebaseUid);
+  }
+
+  /** ID photos must not outlive the account. */
+  private async deleteIdPhotos(userId: string): Promise<void> {
+    const [own, shop] = await Promise.all([
+      this.prisma.userVerification.findMany({ where: { userId } }),
+      this.prisma.shopVerification.findMany({ where: { ownerId: userId } }),
+    ]);
+    const keys = [...own, ...shop].flatMap((r) => [
+      r.cnicFrontKey,
+      r.cnicBackKey,
+      r.selfieKey,
+    ]);
+    for (const key of keys) await this.cloudinary?.deletePrivateImage(key);
+    await this.prisma.userVerification.deleteMany({ where: { userId } });
+    await this.prisma.shopVerification.deleteMany({
+      where: { ownerId: userId },
+    });
   }
 
   async uploadAvatar(

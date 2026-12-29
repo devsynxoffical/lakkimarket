@@ -584,7 +584,56 @@ async function main() {
     }
   }
 
+  await releaseIdRequestsWithoutPhotos();
+
   console.log('Seed completed successfully.');
+}
+
+/**
+ * Older app versions sent only the location of the ID photos on the phone, so
+ * nobody can review those requests. Lets the people send their photos again.
+ */
+async function releaseIdRequestsWithoutPhotos() {
+  const reason =
+    'Your photos did not reach us. Please update the app and send them again.';
+  const where = {
+    status: 'PENDING',
+    cnicFrontKey: { startsWith: 'private/' },
+  } as const;
+  const rejected = {
+    verificationStatus: 'REJECTED',
+    verificationRejectionReason: reason,
+  } as const;
+  const closed = { status: 'REJECTED', rejectionReason: reason } as const;
+  const notice = (userId: string) => ({
+    data: {
+      userId,
+      type: 'ACCOUNT' as const,
+      title: 'Please Send Your ID Photos Again',
+      body: reason,
+    },
+  });
+
+  for (const r of await prisma.userVerification.findMany({ where })) {
+    await prisma.$transaction([
+      prisma.userVerification.update({ where: { id: r.id }, data: closed }),
+      prisma.user.updateMany({
+        where: { id: r.userId, verificationStatus: 'PENDING' },
+        data: rejected,
+      }),
+      prisma.notification.create(notice(r.userId)),
+    ]);
+  }
+  for (const r of await prisma.shopVerification.findMany({ where })) {
+    await prisma.$transaction([
+      prisma.shopVerification.update({ where: { id: r.id }, data: closed }),
+      prisma.shop.updateMany({
+        where: { id: r.shopId, verificationStatus: 'PENDING' },
+        data: rejected,
+      }),
+      prisma.notification.create(notice(r.ownerId)),
+    ]);
+  }
 }
 
 main()

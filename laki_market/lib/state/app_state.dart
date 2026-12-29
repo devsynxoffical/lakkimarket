@@ -144,7 +144,7 @@ class AppState extends ChangeNotifier {
   ShopVerificationStatus _userVerificationStatus =
       ShopVerificationStatus.notSubmitted;
   String? _userVerificationRejectionReason;
-  final Map<String, Map<String, String>> _privateUserVerificationDocs = {};
+  String? _verificationLoadedFor;
 
   late List<ListingItem> _listings = _initialListings();
   late List<ChatThread> _chats = _initialChats();
@@ -478,7 +478,10 @@ class AppState extends ChangeNotifier {
       }
 
       _mergePublicShops(results[4]);
-      if (_isLoggedIn) await _loadMyShop();
+      if (_isLoggedIn) {
+        await _loadMyShop();
+        await _loadUserVerification();
+      }
 
       if (_isLoggedIn) {
         final favRes = await _api.get('/api/v1/favorites');
@@ -548,7 +551,10 @@ class AppState extends ChangeNotifier {
       if (_isLoggedIn && results.length > 3) {
         changed = _mergeFavoriteListings(results[3]) || changed;
       }
-      if (_isLoggedIn) changed = await _loadMyShop() || changed;
+      if (_isLoggedIn) {
+        changed = await _loadMyShop() || changed;
+        changed = await _loadUserVerification() || changed;
+      }
       if (changed) notifyListeners();
     } catch (_) {
       // Keep the current feed if offline.
@@ -1310,6 +1316,9 @@ class AppState extends ChangeNotifier {
     // The next account on this phone must not see this account's chats.
     _chats = [];
     _followedShopIds.clear();
+    _userVerificationStatus = ShopVerificationStatus.notSubmitted;
+    _userVerificationRejectionReason = null;
+    _verificationLoadedFor = null;
     _backendUserId = null;
     // Needs the account's sign-in, so it has to run before signing out.
     await _unregisterFromPush();
@@ -3427,12 +3436,7 @@ class AppState extends ChangeNotifier {
       subscriptionExpiresAtMs: _millisFrom(j['subscriptionExpiresAt']),
       isTemporarilyDeactivated: j['isTemporarilyDeactivated'] == true,
       isVerified: j['isVerified'] == true,
-      verificationStatus: switch (j['verificationStatus']) {
-        'PENDING' => ShopVerificationStatus.pending,
-        'VERIFIED' => ShopVerificationStatus.verified,
-        'REJECTED' => ShopVerificationStatus.rejected,
-        _ => ShopVerificationStatus.notSubmitted,
-      },
+      verificationStatus: _verificationStatusFrom(j['verificationStatus']),
       verificationRejectionReason: j['verificationRejectionReason'] as String?,
       createdAtMs: _millisFrom(j['createdAt']) ?? 0,
     );
@@ -3940,14 +3944,55 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  final Map<String, Map<String, String>> _privateShopVerificationDocs = {};
+  /// Sends the CNIC front, CNIC back and selfie, in that order. The server
+  /// refuses anything but three photos. Returns an error message, or null.
+  Future<String?> _sendIdPhotos(String path, List<String> photos) async {
+    final res = await _api.uploadFiles(
+      path,
+      fieldName: 'photos',
+      filePaths: photos,
+    );
+    if (res.ok) return null;
+    return res.statusCode == 0
+        ? 'Your photos could not be sent. Please check your internet and try again.'
+        : res.message ?? 'Your photos could not be sent. Please try again.';
+  }
 
-  BackendActionResult submitShopVerification({
+  /// Loads the user's identity check result while it can still change.
+  Future<bool> _loadUserVerification() async {
+    final userId = _userId;
+    final isShopVerified =
+        myShop?.verificationStatus == ShopVerificationStatus.verified;
+    if (_verificationLoadedFor == userId &&
+        _userVerificationStatus != ShopVerificationStatus.pending &&
+        (isUserIdentityVerified || !isShopVerified)) {
+      return false;
+    }
+    final res = await _api.get('/api/v1/users/me/verification');
+    if (!_isLoggedIn || _userId != userId) return false;
+    if (!res.ok || res.data is! Map<String, dynamic>) return false;
+    final data = res.data as Map<String, dynamic>;
+    _verificationLoadedFor = userId;
+    _userVerificationStatus =
+        _verificationStatusFrom(data['verificationStatus']);
+    _userVerificationRejectionReason = data['rejectionReason'] as String?;
+    return true;
+  }
+
+  static ShopVerificationStatus _verificationStatusFrom(dynamic raw) =>
+      switch (raw) {
+        'PENDING' => ShopVerificationStatus.pending,
+        'VERIFIED' => ShopVerificationStatus.verified,
+        'REJECTED' => ShopVerificationStatus.rejected,
+        _ => ShopVerificationStatus.notSubmitted,
+      };
+
+  Future<BackendActionResult> submitShopVerification({
     required String shopId,
     required String cnicFrontPath,
     required String cnicBackPath,
     required String selfiePath,
-  }) {
+  }) async {
     if (!_isLoggedIn) {
       return const BackendActionResult(
         success: false,
@@ -3994,25 +4039,18 @@ class AppState extends ChangeNotifier {
       );
     }
 
-    _privateShopVerificationDocs[shopId] = {
-      'cnicFrontKey': 'private/kyc/$shopId/cnic-front/${paths[0]}',
-      'cnicBackKey': 'private/kyc/$shopId/cnic-back/${paths[1]}',
-      'selfieKey': 'private/kyc/$shopId/selfie/${paths[2]}',
-    };
     if (BackendConfig.isApiEnabled) {
-      unawaited(
-        _api.post(
-          '/api/v1/shops/me/verification',
-          body: _privateShopVerificationDocs[shopId]!,
-        ),
-      );
+      final error = await _sendIdPhotos('/api/v1/shops/me/verification', paths);
+      if (error != null) {
+        return BackendActionResult(success: false, errorKey: error);
+      }
     }
-
-    _shops[index] = shop.copyWith(
-      verificationStatus: ShopVerificationStatus.pending,
-      clearVerificationRejectionReason: true,
+    _putShop(
+      (shopById(shopId) ?? shop).copyWith(
+        verificationStatus: ShopVerificationStatus.pending,
+        clearVerificationRejectionReason: true,
+      ),
     );
-    unawaited(_backend.saveShops(_shops));
 
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     _notifications = [
@@ -4057,11 +4095,11 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  BackendActionResult submitUserVerification({
+  Future<BackendActionResult> submitUserVerification({
     required String cnicFrontPath,
     required String cnicBackPath,
     required String selfiePath,
-  }) {
+  }) async {
     if (!_isLoggedIn) {
       return const BackendActionResult(
         success: false,
@@ -4094,18 +4132,11 @@ class AppState extends ChangeNotifier {
       );
     }
 
-    _privateUserVerificationDocs[_userId] = {
-      'cnicFrontKey': 'private/kyc/users/$_userId/cnic-front/${paths[0]}',
-      'cnicBackKey': 'private/kyc/users/$_userId/cnic-back/${paths[1]}',
-      'selfieKey': 'private/kyc/users/$_userId/selfie/${paths[2]}',
-    };
     if (BackendConfig.isApiEnabled) {
-      unawaited(
-        _api.post(
-          '/api/v1/users/me/verification',
-          body: _privateUserVerificationDocs[_userId]!,
-        ),
-      );
+      final error = await _sendIdPhotos('/api/v1/users/me/verification', paths);
+      if (error != null) {
+        return BackendActionResult(success: false, errorKey: error);
+      }
     }
     _userVerificationStatus = ShopVerificationStatus.pending;
     _userVerificationRejectionReason = null;

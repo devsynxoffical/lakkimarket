@@ -254,6 +254,23 @@ export const adminApi = {
     );
   },
 
+  /** ID photos have no public link, so they are loaded with the admin's login. */
+  async getIdPhoto(
+    kind: 'shops' | 'users',
+    id: string,
+    photo: 'cnic-front' | 'cnic-back' | 'selfie',
+  ): Promise<Blob> {
+    const res = await fetch(
+      `${API_BASE}/api/v1/admin/verifications/${kind}/${id}/photos/${photo}`,
+      { headers: await getAuthHeaders() },
+    );
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      throw new Error(json?.message || `Request failed (${res.status})`);
+    }
+    return res.blob();
+  },
+
   async reviewShopVerification(
     shopId: string,
     payload: { status: 'VERIFIED' | 'REJECTED'; rejectionReason?: string },

@@ -13,7 +13,6 @@ import { AppError } from '../../middleware/error_handler';
 import { imageUploadMiddleware } from '../../middleware/upload.middleware';
 import { sendSuccess } from '../../utils/api_response';
 import { ShopService } from '../shops/shop.service';
-import { submitShopVerificationSchema } from '../shops/shop.validation';
 import { UserService } from './user.service';
 import { updateMyProfileSchema } from './user.validation';
 
@@ -25,7 +24,7 @@ export function createUserRouter(
   const router = Router();
   const { requireAuth } = createAuthMiddleware({ prisma, firebaseAuth });
   const userService = new UserService(prisma, firebaseAuth, cloudinary);
-  const shopService = new ShopService(prisma);
+  const shopService = new ShopService(prisma, undefined, cloudinary);
 
   router.get(
     '/me/verification',
@@ -46,15 +45,15 @@ export function createUserRouter(
   router.post(
     '/me/verification',
     requireAuth,
+    imageUploadMiddleware.array('photos', 3),
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         if (!req.authUser) {
           throw new AppError(401, 'Authentication required');
         }
-        const input = submitShopVerificationSchema.parse(req.body ?? {});
         const data = await shopService.submitUserVerification(
           req.authUser.id,
-          input,
+          req.files as Express.Multer.File[] | undefined,
         );
         return sendSuccess(
           res,

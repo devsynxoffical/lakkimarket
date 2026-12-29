@@ -594,16 +594,27 @@ test('Normal user 5 free ads quota + 6th Rs. 50 paid ad + active shop unlimited 
 
 test('Shop owner identity verification: private storage, pending, rejection, resubmission & admin blue tick', async () => {
   const { prisma } = createInMemoryPrismaMock();
-  const shopService = new ShopService(prisma);
+  const stored: string[] = [];
+  let failAt = '';
+  const shopService = new ShopService(prisma, undefined, {
+    uploadPrivateImage: async (_buffer: Buffer, o: any) => {
+      if (failAt && o.publicId.startsWith(failAt)) throw new Error('storage down');
+      stored.push(`${o.folder}/${o.publicId}`);
+      return `${o.folder}/${o.publicId}`;
+    },
+    deletePrivateImage: async (key: string) => {
+      stored.splice(stored.indexOf(key), 1);
+    },
+  } as any);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d]);
+  const file = (buffer = png) =>
+    ({ buffer, size: buffer.length, mimetype: 'image/png' }) as Express.Multer.File;
+  const photos = () => [file(), file(), file()];
 
   // User without a shop cannot request verification
   await assert.rejects(
     () =>
-      shopService.submitShopVerification(USER_1, {
-        cnicFrontKey: 'front.jpg',
-        cnicBackKey: 'back.jpg',
-        selfieKey: 'selfie.jpg',
-      }),
+      shopService.submitShopVerification(USER_1, photos()),
     /own a shop/i,
   );
 
@@ -617,23 +628,30 @@ test('Shop owner identity verification: private storage, pending, rejection, res
     proofUrl: 'https://cdn.example.com/receipt-ver-001.jpg',
   });
 
-  // Public URLs are rejected — only private storage keys allowed
+  // Three real photos are needed
+  await assert.rejects(
+    () => shopService.submitShopVerification(USER_1, undefined),
+    /CNIC front, CNIC back and a selfie/i,
+  );
   await assert.rejects(
     () =>
-      shopService.submitShopVerification(USER_1, {
-        cnicFrontKey: 'https://public.example.com/cnic.jpg',
-        cnicBackKey: 'back.jpg',
-        selfieKey: 'selfie.jpg',
-      }),
-    /private storage keys/i,
+      shopService.submitShopVerification(USER_1, [
+        ...photos().slice(1),
+        file(Buffer.from('not an image at all')),
+      ]),
+    /Invalid image content/i,
   );
+  // If one upload fails, the other two are not left in storage
+  failAt = 'selfie';
+  await assert.rejects(
+    () => shopService.submitShopVerification(USER_1, photos()),
+    /storage down/,
+  );
+  assert.deepEqual(stored, []);
+  failAt = '';
 
-  // Submit valid private keys
-  const submitted = await shopService.submitShopVerification(USER_1, {
-    cnicFrontKey: 'cnic_front_1.jpg',
-    cnicBackKey: 'cnic_back_1.jpg',
-    selfieKey: 'selfie_1.jpg',
-  });
+  // Submit valid photos
+  const submitted = await shopService.submitShopVerification(USER_1, photos());
   assert.equal(submitted.status, ShopVerificationStatus.PENDING);
 
   const myStatus = await shopService.getMyShopVerification(USER_1);
@@ -652,11 +670,7 @@ test('Shop owner identity verification: private storage, pending, rejection, res
   assert.match(afterReject.rejectionReason ?? '', /blurry/i);
 
   // Owner resubmits after rejection
-  const resubmitted = await shopService.submitShopVerification(USER_1, {
-    cnicFrontKey: 'cnic_front_2.jpg',
-    cnicBackKey: 'cnic_back_2.jpg',
-    selfieKey: 'selfie_2.jpg',
-  });
+  const resubmitted = await shopService.submitShopVerification(USER_1, photos());
   assert.equal(resubmitted.status, ShopVerificationStatus.PENDING);
 
   // Admin approves -> awards blue verification tick

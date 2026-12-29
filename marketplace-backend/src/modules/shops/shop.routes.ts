@@ -21,7 +21,6 @@ import {
   createShopSchema,
   renewShopSubscriptionSchema,
   searchShopsQuerySchema,
-  submitShopVerificationSchema,
   updateShopProductSchema,
   updateShopSchema,
 } from './shop.validation';
@@ -241,12 +240,12 @@ export function createShopRouter(
   router.post(
     '/me/verification',
     requireAuth,
+    imageUploadMiddleware.array('photos', 3),
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
-        const input = submitShopVerificationSchema.parse(req.body);
         const data = await shopService.submitShopVerification(
           req.authUser!.id,
-          input,
+          req.files as Express.Multer.File[] | undefined,
         );
         return sendSuccess(
           res,
