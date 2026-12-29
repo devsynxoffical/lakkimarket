@@ -87,9 +87,9 @@ export interface AutoReviewSummary {
 }
 
 /**
- * Publishes pending ads that pass the basic check. Ads with a problem stay
- * pending, with the reason saved for the admin, until an admin or the seller
- * changes them.
+ * Checks pending ads and saves any problem found as a note for the admin.
+ * Ads wait for an admin's approval, unless the `autoReview` setting is turned
+ * on: then ads without problems are published here.
  */
 export async function runAutoReview(
   prisma: PrismaClient,
@@ -104,7 +104,7 @@ export async function runAutoReview(
     autoReview?: unknown;
     autoReviewDelayMinutes?: unknown;
   };
-  if (config.autoReview === false) return summary;
+  const publish = config.autoReview === true;
   const delay = Number(config.autoReviewDelayMinutes ?? DEFAULT_DELAY_MINUTES);
   const delayMs =
     (Number.isFinite(delay) && delay >= 0 ? delay : DEFAULT_DELAY_MINUTES) *
@@ -120,6 +120,8 @@ export async function runAutoReview(
       OR: [
         { autoReviewedAt: null },
         { autoReviewedAt: { lt: prisma.listing.fields.updatedAt } },
+        // Found fine earlier, while publishing was off.
+        ...(publish ? [{ autoReviewNote: null }] : []),
       ],
     },
     include: adInclude,
@@ -143,7 +145,7 @@ export async function runAutoReview(
         }),
         ...(await findHistoryProblems(prisma, ad, now)),
       ];
-      if (problems.length === 0) {
+      if (publish && problems.length === 0) {
         if (await admin.autoApproveListing(ad.id, ad.updatedAt)) {
           summary.approved += 1;
         }
@@ -159,11 +161,11 @@ export async function runAutoReview(
         data: {
           // The version that was checked; any later change is checked again.
           autoReviewedAt: ad.updatedAt,
-          autoReviewNote: problems.join('; ').slice(0, 500),
+          autoReviewNote: problems.join('; ').slice(0, 500) || null,
           updatedAt: ad.updatedAt,
         },
       });
-      summary.held += count;
+      if (problems.length > 0) summary.held += count;
     } catch (err) {
       console.error(`[auto-review] ad ${ad.id} failed:`, err);
     }

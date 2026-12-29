@@ -274,11 +274,11 @@ export function SettingsPage() {
               <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={mod.autoReview !== false}
+                  checked={mod.autoReview === true}
                   onChange={(e) => updateField('listing_moderation', 'autoReview', e.target.checked)}
                   className="accent-[#176b45] w-4 h-4"
                 />
-                Check new ads automatically and publish the good ones
+                Publish ads that pass the automatic check, without admin approval
               </label>
               <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
                 <input
@@ -287,7 +287,7 @@ export function SettingsPage() {
                   onChange={(e) => updateField('listing_moderation', 'autoApprove', e.target.checked)}
                   className="accent-[#176b45] w-4 h-4"
                 />
-                Publish every ad at once, without any check
+                Publish every ad at once, without any check or admin approval
               </label>
               <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
                 <input

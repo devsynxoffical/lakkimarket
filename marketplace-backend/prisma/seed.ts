@@ -1,4 +1,4 @@
-import { PrismaClient, RoleName } from '@prisma/client';
+import { Prisma, PrismaClient, RoleName } from '@prisma/client';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -428,7 +428,7 @@ async function main() {
     update: {},
     create: {
       key: 'listing_moderation',
-      value: { autoApprove: false, autoReview: true, autoReviewDelayMinutes: 5, freePostLimit: 5, postFeePkr: 50 },
+      value: { autoApprove: false, autoReview: false, autoReviewDelayMinutes: 5, freePostLimit: 5, postFeePkr: 50 },
       description: 'Controls listing approval mode and posting limits',
     },
   });
@@ -586,6 +586,7 @@ async function main() {
 
   await releaseIdRequestsWithoutPhotos();
   await removeSamplePhones();
+  await requireAdminApprovalOnce();
 
   console.log('Seed completed successfully.');
 }
@@ -665,6 +666,37 @@ async function removeSamplePhones() {
       await prisma.listing.update({ where: { id: l.id }, data });
     }
   }
+}
+
+/**
+ * The owner asked for every ad to wait for an admin. Turns automatic
+ * publishing off one time; admins can still turn it on later in Settings.
+ */
+async function requireAdminApprovalOnce() {
+  const marker = 'admin_approval_required_applied';
+  if (await prisma.appSetting.findUnique({ where: { key: marker } })) return;
+  const setting = await prisma.appSetting.findUniqueOrThrow({
+    where: { key: 'listing_moderation' },
+  });
+  await prisma.$transaction([
+    prisma.appSetting.update({
+      where: { key: 'listing_moderation' },
+      data: {
+        value: {
+          ...(setting.value as Prisma.JsonObject),
+          autoReview: false,
+          autoApprove: false,
+        },
+      },
+    }),
+    prisma.appSetting.create({
+      data: {
+        key: marker,
+        value: true,
+        description: 'Automatic publishing of ads was turned off once',
+      },
+    }),
+  ]);
 }
 
 main()
