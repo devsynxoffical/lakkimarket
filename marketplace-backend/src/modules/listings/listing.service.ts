@@ -901,20 +901,32 @@ export class ListingService {
 
   async resumeListing(listingId: string, actorUserId: string) {
     const existing = await this.getOwnedListingOrThrow(listingId, actorUserId);
-    if (existing.status !== ListingStatus.PAUSED) {
+    if (
+      existing.status !== ListingStatus.PAUSED &&
+      existing.status !== ListingStatus.EXPIRED
+    ) {
       throw new AppError(
         400,
-        `Only PAUSED listings can be resumed (current: ${existing.status})`,
+        `Only PAUSED or EXPIRED listings can be resumed (current: ${existing.status})`,
       );
     }
 
     const moderation = await this.getModerationConfig();
+    const shouldRefreshExpiry =
+      existing.status === ListingStatus.EXPIRED ||
+      !existing.expiresAt ||
+      existing.expiresAt <= new Date();
+    const nextExpiresAt = shouldRefreshExpiry
+      ? new Date(Date.now() + moderation.defaultExpiryDays * 24 * 60 * 60 * 1000)
+      : existing.expiresAt;
+
     const updated = await this.prisma.listing.update({
       where: { id: listingId },
       data: {
         status: moderation.autoApprove
           ? ListingStatus.APPROVED
           : ListingStatus.PENDING,
+        expiresAt: nextExpiresAt,
       },
       include: listingInclude,
     });

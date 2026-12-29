@@ -3348,6 +3348,7 @@ class AppState extends ChangeNotifier {
         'REJECTED' => PostStatus.rejected,
         'SOLD' => PostStatus.sold,
         'PAUSED' => PostStatus.deactivated,
+        'EXPIRED' => PostStatus.expired,
         _ => PostStatus.active,
       },
       viewsCount: (j['viewsCount'] as num?)?.toInt() ?? 0,

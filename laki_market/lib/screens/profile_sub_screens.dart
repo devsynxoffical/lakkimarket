@@ -33,6 +33,8 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
     'Active',
     'Pending Payment',
     'Pending Approval',
+    'Deactivated',
+    'Expired',
     'Draft',
     'Rejected',
     'Sold',
@@ -42,6 +44,8 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
         'Active' => status == PostStatus.active,
         'Pending Payment' => status == PostStatus.pendingPayment,
         'Pending Approval' => status == PostStatus.pendingApproval,
+        'Deactivated' => status == PostStatus.deactivated,
+        'Expired' => status == PostStatus.expired,
         'Draft' => status == PostStatus.draft,
         'Rejected' => status == PostStatus.rejected,
         'Sold' => status == PostStatus.sold,
@@ -261,6 +265,11 @@ class _MyPostCard extends StatelessWidget {
           Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.10),
           Theme.of(context).colorScheme.onSurfaceVariant,
         ),
+      PostStatus.expired => (
+          'Expired',
+          AppColors.accentRed.withValues(alpha: 0.14),
+          AppColors.accentRed,
+        ),
       PostStatus.rejected => (
           'Rejected',
           AppColors.accentRed.withValues(alpha: 0.14),
@@ -407,6 +416,15 @@ class _MyPostCard extends StatelessWidget {
                                 Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         )
+                      else if (item.status == PostStatus.expired)
+                        const Text(
+                          'Your ad has been expired. Republish it.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.accentRed,
+                          ),
+                        )
                       else if (item.status == PostStatus.rejected)
                         const Text(
                           'Upload clear screen photo to resubmit',
@@ -528,6 +546,55 @@ class _MyPostCard extends StatelessWidget {
                         minimumSize: const Size.fromHeight(40),
                       ),
                       child: const Text('Mark as Sold'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (item.status == PostStatus.deactivated ||
+                item.status == PostStatus.expired) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => _openEditScreen(context),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(40),
+                      ),
+                      child: const Text('Edit Post'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        final res = state.activatePost(item.id);
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              res.success
+                                  ? (item.status == PostStatus.expired
+                                      ? 'Ad republished for 30 days!'
+                                      : 'Ad reactivated!')
+                                  : (res.errorKey ?? 'Could not reactivate ad.'),
+                            ),
+                            backgroundColor: res.success
+                                ? AppColors.primaryGreen
+                                : AppColors.accentRed,
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.refresh_rounded, size: 17),
+                      label: Text(
+                        item.status == PostStatus.expired
+                            ? 'Republish'
+                            : 'Reactivate',
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(40),
+                      ),
                     ),
                   ),
                 ],

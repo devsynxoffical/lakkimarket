@@ -6,6 +6,7 @@ enum PostStatus {
   pendingPayment,
   draft,
   deactivated,
+  expired,
   rejected,
   sold,
 }

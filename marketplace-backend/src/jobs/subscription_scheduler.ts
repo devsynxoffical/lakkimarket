@@ -148,9 +148,25 @@ export async function runShopSubscriptionChecks(
     });
   }
 
-  // Expire overdue marketplace listings
+  // Expire overdue marketplace listings and notify owners to republish
   let expiredListingsCount = 0;
   if (prisma.listing && typeof prisma.listing.updateMany === 'function') {
+    const overdueListings =
+      typeof prisma.listing.findMany === 'function'
+        ? await prisma.listing.findMany({
+            where: {
+              deletedAt: null,
+              status: ListingStatus.APPROVED,
+              expiresAt: { lte: now },
+            },
+            select: {
+              id: true,
+              sellerId: true,
+              title: true,
+            },
+          })
+        : [];
+
     const expiredListingsResult = await prisma.listing.updateMany({
       where: {
         deletedAt: null,
@@ -162,7 +178,21 @@ export async function runShopSubscriptionChecks(
         isFeatured: false,
       },
     });
-    expiredListingsCount = expiredListingsResult.count ?? 0;
+    expiredListingsCount = expiredListingsResult.count ?? overdueListings.length;
+
+    for (const listing of overdueListings) {
+      const title = 'Ad Expired';
+      const body = listing.title
+        ? `Your ad "${listing.title}" has been expired. Republish it.`
+        : 'Your ad has been expired. Republish it.';
+      await notifications.createAndDispatch({
+        userId: listing.sellerId,
+        type: NotificationType.LISTING_EXPIRED,
+        title,
+        body,
+        data: { listingId: listing.id },
+      });
+    }
   }
 
   return {
