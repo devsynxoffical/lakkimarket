@@ -9,12 +9,14 @@ import {
   UserStatus,
 } from '@prisma/client';
 import { isSamplePhone } from '../../utils/sample_phone';
+import { isAdminUser } from '../../utils/admin_user';
 import { AppError } from '../../middleware/error_handler';
 import {
   getMonetizationConfig,
   hasPaidActiveShopSubscription,
 } from '../../utils/payment_receipt';
 import {
+  countAdsAwaitingFirstReview,
   isRejectedByAdmin,
   rejectionReasons,
   reviewStatusAfterSellerEdit,
@@ -315,7 +317,7 @@ export class ListingService {
   }
 
   async getUserAdQuota(userId: string) {
-    const [user, shop, paymentConfig, monetization] = await Promise.all([
+    const [user, shop, paymentConfig, monetization, isAdmin] = await Promise.all([
       this.prisma.user.findUnique({
         where: { id: userId },
         select: { freeAdsUsed: true, freeAdsBonus: true },
@@ -328,6 +330,7 @@ export class ListingService {
         select: { value: true },
       }),
       getMonetizationConfig(this.prisma),
+      isAdminUser(this.prisma, userId),
     ]);
 
     if (!user) {
@@ -349,21 +352,26 @@ export class ListingService {
 
     const bonusAds = typeof user.freeAdsBonus === 'number' ? user.freeAdsBonus : 0;
     const effectiveFreeLimit = monetization.freeAdsQuota + bonusAds;
+    const unlimitedAds = hasActiveShop || isAdmin;
+    const freeAdsUsed = unlimitedAds
+      ? user.freeAdsUsed
+      : user.freeAdsUsed +
+        (await countAdsAwaitingFirstReview(this.prisma, userId));
 
     return {
       freeAdsLimit: effectiveFreeLimit,
       baseFreeAdsLimit: monetization.freeAdsQuota,
       freeAdsBonus: bonusAds,
-      freeAdsUsed: user.freeAdsUsed,
-      remainingFreeAds: hasActiveShop
+      freeAdsUsed,
+      remainingFreeAds: unlimitedAds
         ? null
-        : Math.max(0, effectiveFreeLimit - user.freeAdsUsed),
+        : Math.max(0, effectiveFreeLimit - freeAdsUsed),
       hasActiveShopSubscription: hasActiveShop,
-      unlimitedAds: hasActiveShop,
+      unlimitedAds,
       paidAdFeePkr: monetization.paidAdFeePkr,
       adminWhatsapp,
       requiresPaymentForNextAd:
-        !hasActiveShop && user.freeAdsUsed >= effectiveFreeLimit,
+        !unlimitedAds && freeAdsUsed >= effectiveFreeLimit,
     };
   }
 
@@ -452,7 +460,7 @@ export class ListingService {
       });
 
       if (
-        !quota.hasActiveShopSubscription &&
+        !quota.unlimitedAds &&
         initialStatus === ListingStatus.APPROVED
       ) {
         await tx.user.update({

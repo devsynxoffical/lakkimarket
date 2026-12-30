@@ -152,6 +152,41 @@ export async function reviewStatusAfterSellerEdit(
   return ListingStatus.PENDING;
 }
 
+const WAS_APPROVED: Prisma.ModerationHistoryWhereInput[] = [
+  { newStatus: ListingStatus.APPROVED },
+  { previousStatus: ListingStatus.APPROVED },
+];
+
+/**
+ * Ads waiting for their first review. They use up a free ad once approved, so
+ * they already count towards the limit.
+ */
+export async function countAdsAwaitingFirstReview(
+  db: Prisma.TransactionClient,
+  sellerId: string,
+): Promise<number> {
+  const waiting = await db.listing.findMany({
+    where: {
+      sellerId,
+      status: ListingStatus.PENDING,
+      visibility: ListingVisibility.MARKETPLACE,
+      deletedAt: null,
+    },
+    select: { id: true },
+  });
+  if (waiting.length === 0) return 0;
+  const approvedBefore = await db.moderationHistory.findMany({
+    where: {
+      targetType: 'LISTING',
+      targetId: { in: waiting.map((l) => l.id) },
+      OR: WAS_APPROVED,
+    },
+    distinct: ['targetId'],
+    select: { targetId: true },
+  });
+  return waiting.length - approvedBefore.length;
+}
+
 /** True when the ad was live before, so its free-ad quota is already used. */
 export async function wasListingApprovedBefore(
   tx: Prisma.TransactionClient,
@@ -161,10 +196,7 @@ export async function wasListingApprovedBefore(
     where: {
       targetType: 'LISTING',
       targetId: listingId,
-      OR: [
-        { newStatus: ListingStatus.APPROVED },
-        { previousStatus: ListingStatus.APPROVED },
-      ],
+      OR: WAS_APPROVED,
     },
     select: { id: true },
   });

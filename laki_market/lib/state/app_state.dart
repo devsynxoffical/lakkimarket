@@ -5554,7 +5554,8 @@ class AppState extends ChangeNotifier {
           .map((m) {
             final id = (m['id'] as String?) ?? '';
             final name = (m['name'] as String?) ?? 'Featured Boost';
-            final price = ((m['price'] ?? m['pricePkr']) as num?)?.toInt() ?? 0;
+            final price =
+                num.tryParse('${m['price'] ?? m['pricePkr']}')?.toInt() ?? 0;
             final days = (m['durationDays'] as num?)?.toInt() ?? 7;
             return PromotionPackage(
               id: id,
@@ -5615,9 +5616,15 @@ class AppState extends ChangeNotifier {
       if (_remotePromotionPackages.isEmpty) {
         await _loadPromotionPackages();
       }
+      if (_remotePromotionPackages.isEmpty) {
+        // The server does not know the built-in packages.
+        return const BackendActionResult(
+          success: false,
+          errorKey: 'Could not load the promotion packages. Please try again.',
+        );
+      }
       var resolvedPackageId = packageId;
-      if (_remotePromotionPackages.isNotEmpty &&
-          !_remotePromotionPackages.any((p) => p.id == resolvedPackageId)) {
+      if (!_remotePromotionPackages.any((p) => p.id == resolvedPackageId)) {
         final matched = _remotePromotionPackages.firstWhere(
           (p) =>
               p.durationDays == pkg.durationDays || p.pricePkr == pkg.pricePkr,
@@ -5626,6 +5633,13 @@ class AppState extends ChangeNotifier {
         resolvedPackageId = matched.id;
       }
       final uploadedProofUrl = await _uploadPaymentProofIfLocal(proofPath);
+      if (trimmedProof.isNotEmpty && uploadedProofUrl == null) {
+        return const BackendActionResult(
+          success: false,
+          errorKey:
+              'Could not upload your payment screenshot. Please try again.',
+        );
+      }
       final resp = await _api.post('/api/v1/promotions/apply', body: {
         'listingId': listingId,
         'packageId': resolvedPackageId,

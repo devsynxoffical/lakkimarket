@@ -16,6 +16,7 @@ import {
   defaultCloudinaryProvider,
 } from '../../config/cloudinary';
 import { FirebaseMessagingProvider } from '../../config/firebase';
+import { isAdminUser } from '../../utils/admin_user';
 import { AppError } from '../../middleware/error_handler';
 import { validateUploadedImageFile } from '../../middleware/upload.middleware';
 import {
@@ -539,7 +540,8 @@ export class ShopService {
       );
     }
 
-    if (typeof this.prisma.listing.count === 'function') {
+    const isAdmin = await isAdminUser(this.prisma, ownerId);
+    if (!isAdmin && typeof this.prisma.listing.count === 'function') {
       const since = new Date();
       since.setHours(0, 0, 0, 0);
       const todayShopPosts = await this.prisma.listing.count({
@@ -558,7 +560,7 @@ export class ShopService {
       }
     }
 
-    if (!shop.subscriptionExpiresAt) {
+    if (!isAdmin && !shop.subscriptionExpiresAt) {
       const existingCount = await this.prisma.listing.count({
         where: {
           shopId: shop.id,

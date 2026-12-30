@@ -62,6 +62,7 @@ test('Shop-Only Visibility: public & my-listings queries enforce MARKETPLACE and
       }),
       update: async () => ({}),
     },
+    user: { findUnique: async () => ({ roles: [] }) },
     shop: {
       findUnique: async () => ({
         id: shopId,

@@ -60,7 +60,12 @@ export function createPromotionRouter(
           where: { isActive: true, isFeatured: true },
           orderBy: { price: 'asc' },
         });
-        return sendSuccess(res, packages, 'Promotion packages fetched');
+        // Decimals are sent as text otherwise, which the app cannot read.
+        return sendSuccess(
+          res,
+          packages.map((pkg) => ({ ...pkg, price: Number(pkg.price) })),
+          'Promotion packages fetched',
+        );
       } catch (err) {
         return next(err);
       }

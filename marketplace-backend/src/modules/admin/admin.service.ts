@@ -20,6 +20,7 @@ import {
   FirebaseAuthProvider,
   FirebaseMessagingProvider,
 } from '../../config/firebase';
+import { isAdminUser } from '../../utils/admin_user';
 import { AppError } from '../../middleware/error_handler';
 import {
   getMonetizationConfig,
@@ -819,7 +820,11 @@ export class AdminService {
             : null;
         const hasPaidShop = shop ? hasPaidActiveShopSubscription(shop) : false;
         // Re-approving an edited ad must not use up another free ad.
-        if (!hasPaidShop && !(await wasListingApprovedBefore(tx, listingId))) {
+        if (
+          !hasPaidShop &&
+          !(await isAdminUser(tx, existing.sellerId)) &&
+          !(await wasListingApprovedBefore(tx, listingId))
+        ) {
           await tx.user.update({
             where: { id: existing.sellerId },
             data: { freeAdsUsed: { increment: 1 } },

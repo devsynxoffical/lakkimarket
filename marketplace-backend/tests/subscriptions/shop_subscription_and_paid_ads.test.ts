@@ -598,6 +598,36 @@ test('Normal user 5 free ads quota + 6th Rs. 50 paid ad + active shop unlimited 
   assert.equal(seventh.status, ListingStatus.APPROVED);
 });
 
+test('Admins post without limit; ads waiting for review use up free ads', async () => {
+  const { prisma, stores } = createInMemoryPrismaMock();
+  const listingService = new ListingService(prisma);
+  const user = stores.users.get(USER_1);
+
+  user.freeAdsUsed = 3;
+  for (const id of ['w1', 'w2']) {
+    stores.listings.set(id, {
+      id,
+      sellerId: USER_1,
+      status: ListingStatus.PENDING,
+      visibility: 'MARKETPLACE',
+      deletedAt: null,
+    });
+  }
+  // One of them was live before and was edited: it is counted already.
+  prisma.moderationHistory.findMany = async () => [{ targetId: 'w1' }];
+  assert.equal((await listingService.getUserAdQuota(USER_1)).freeAdsUsed, 4);
+  prisma.moderationHistory.findMany = async () => [];
+  const full = await listingService.getUserAdQuota(USER_1);
+  assert.equal(full.freeAdsUsed, 5);
+  assert.equal(full.requiresPaymentForNextAd, true);
+
+  user.freeAdsUsed = 50;
+  user.roles = [{ role: { name: 'ADMIN' } }];
+  const admin = await listingService.getUserAdQuota(USER_1);
+  assert.equal(admin.unlimitedAds, true);
+  assert.equal(admin.requiresPaymentForNextAd, false);
+});
+
 test('Shop owner identity verification: private storage, pending, rejection, resubmission & admin blue tick', async () => {
   const { prisma } = createInMemoryPrismaMock();
   const stored: string[] = [];
