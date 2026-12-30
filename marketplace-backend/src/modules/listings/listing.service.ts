@@ -992,25 +992,6 @@ export class ListingService {
     );
   }
 
-  async pauseListing(listingId: string, actorUserId: string) {
-    const existing = await this.getOwnedListingOrThrow(listingId, actorUserId);
-    if (
-      existing.status !== ListingStatus.APPROVED &&
-      existing.status !== ListingStatus.PENDING
-    ) {
-      throw new AppError(
-        400,
-        `Cannot pause a listing with status ${existing.status}`,
-      );
-    }
-    return this.changeOwnStatus(
-      existing,
-      ListingStatus.PAUSED,
-      { pausedFrom: existing.status, pausedByAdmin: false },
-      'Seller paused the ad',
-    );
-  }
-
   /** Ends the ad for buyers. Its seller can activate it again. */
   async deactivateListing(
     listingId: string,

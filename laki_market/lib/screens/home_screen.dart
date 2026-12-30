@@ -222,7 +222,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
         );
-      case 'pause' || 'deactivate' || 'resume' || 'markSold' || 'delete':
+      case 'deactivate' || 'resume' || 'markSold' || 'delete':
         await runAdAction(context, AdAction.values.byName(action), item);
       case 'share':
         final res = await state.shareService.shareListing(item);
@@ -1524,11 +1524,6 @@ class _MinimalProductCard extends StatelessWidget {
                                   const PopupMenuItem(
                                     value: 'markSold',
                                     child: Text('Mark as Sold'),
-                                  ),
-                                if (item.canPause)
-                                  const PopupMenuItem(
-                                    value: 'pause',
-                                    child: Text('Pause Ad'),
                                   ),
                                 if (item.canDeactivate)
                                   const PopupMenuItem(

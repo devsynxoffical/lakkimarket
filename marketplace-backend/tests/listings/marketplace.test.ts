@@ -594,12 +594,26 @@ test('Listings, Search & Favorites APIs: create, search, ownership, lifecycle, a
     assert.ok((await readPhones('buyer-token')).every(Boolean));
     assert.equal(detailBody.data.isFavorited, true);
 
-    // 7. Seller pauses, resumes, marks as sold, and deletes
+    // 7. Seller cannot pause, but deactivates, activates again, marks as sold, and deletes
     const pauseRes = await fetch(`${baseUrl}/api/v1/listings/${listingId}/pause`, {
       method: 'PATCH',
       headers: { Authorization: 'Bearer seller-token' },
     });
-    assert.equal(pauseRes.status, 200);
+    assert.equal(pauseRes.status, 403);
+
+    const deactivate = (body: object) =>
+      fetch(`${baseUrl}/api/v1/listings/${listingId}/deactivate`, {
+        method: 'PATCH',
+        headers: {
+          Authorization: 'Bearer seller-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      });
+    assert.equal((await deactivate({})).status, 400);
+    const deactivateRes = await deactivate({ reason: 'I will post a new ad' });
+    assert.equal(deactivateRes.status, 200);
+    assert.equal((await deactivateRes.json()).data.status, 'DEACTIVATED');
 
     const resumeRes = await fetch(`${baseUrl}/api/v1/listings/${listingId}/resume`, {
       method: 'PATCH',

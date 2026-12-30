@@ -6,7 +6,7 @@ enum PostStatus {
   pendingPayment,
   draft,
 
-  /// Hidden for a while.
+  /// Hidden for a while by an admin. Sellers could pause too in older versions.
   paused,
 
   /// Ended by its seller, who gave a reason.
@@ -127,14 +127,13 @@ class ListingItem {
       status == PostStatus.deactivated || status == PostStatus.expired;
 
   bool get canDeactivate =>
-      canPause || (status == PostStatus.paused && !pausedByAdmin);
+      status == PostStatus.active ||
+      status == PostStatus.pendingApproval ||
+      (status == PostStatus.paused && !pausedByAdmin);
 
   bool get canEdit =>
       status != PostStatus.sold &&
       !(status == PostStatus.rejected && rejectedByAdmin);
-
-  bool get canPause =>
-      status == PostStatus.active || status == PostStatus.pendingApproval;
 
   bool get canResume =>
       isDeactivated || (status == PostStatus.paused && !pausedByAdmin);

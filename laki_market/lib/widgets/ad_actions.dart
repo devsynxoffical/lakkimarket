@@ -5,7 +5,7 @@ import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 
 /// What a seller can do with one of their own ads.
-enum AdAction { pause, deactivate, resume, markSold, delete }
+enum AdAction { deactivate, resume, markSold, delete }
 
 const _soldReason = 'Sold';
 const _otherReason = 'Other reason';
@@ -75,7 +75,6 @@ Future<void> runAdAction(
     if (confirmed != true) return;
   }
   final res = await switch (action) {
-    AdAction.pause => state.pausePost(item.id),
     AdAction.deactivate => state.deactivatePost(item.id, reason!),
     AdAction.resume => state.resumePost(item.id),
     AdAction.markSold => state.markAsSold(item.id),
@@ -85,7 +84,6 @@ Future<void> runAdAction(
   final message = !res.success
       ? (res.errorKey ?? 'Please try again.')
       : switch (action) {
-          AdAction.pause => 'Ad paused. Buyers cannot see it until you resume it.',
           AdAction.deactivate => 'Ad deactivated. Buyers cannot see it anymore.',
           AdAction.resume => isLive
               ? 'Your ad is live again.'

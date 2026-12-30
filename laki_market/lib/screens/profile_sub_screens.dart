@@ -631,17 +631,6 @@ class _MyPostMoreMenu extends StatelessWidget {
               ],
             ),
           ),
-        if (item.canPause)
-          const PopupMenuItem<String>(
-            value: 'pause',
-            child: Row(
-              children: [
-                Icon(Icons.pause_circle_outline, size: 18),
-                SizedBox(width: 10),
-                Text('Pause'),
-              ],
-            ),
-          ),
         if (item.canDeactivate)
           const PopupMenuItem<String>(
             value: 'deactivate',

@@ -3006,9 +3006,6 @@ class AppState extends ChangeNotifier {
   Future<BackendActionResult> markAsSold(String id) =>
       _changeOwnPost(id, action: 'sold', status: PostStatus.sold);
 
-  Future<BackendActionResult> pausePost(String id) =>
-      _changeOwnPost(id, action: 'pause', status: PostStatus.paused);
-
   Future<BackendActionResult> deactivatePost(String id, String reason) =>
       _changeOwnPost(
         id,

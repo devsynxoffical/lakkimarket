@@ -155,20 +155,14 @@ export function createListingRouter(
   router.patch(
     '/:id/pause',
     requireAuth,
-    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-      try {
-        if (!req.authUser) {
-          throw new AppError(401, 'Authentication required');
-        }
-        const updated = await listingService.pauseListing(
-          String(req.params.id),
-          req.authUser.id,
-        );
-        return sendSuccess(res, updated, 'Listing paused');
-      } catch (err) {
-        return next(err);
-      }
-    },
+    // Older versions of the app still offer this.
+    (_req: AuthenticatedRequest, _res: Response, next: NextFunction) =>
+      next(
+        new AppError(
+          403,
+          'Only an admin can pause ads. Please update the app to deactivate your ad',
+        ),
+      ),
   );
 
   router.patch(
