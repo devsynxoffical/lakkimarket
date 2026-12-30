@@ -668,6 +668,54 @@ test('Deleting an ad does not give the free ad back', async () => {
   assert.equal(quota.requiresPaymentForNextAd, true);
 });
 
+test('Admin panel shows the free ads that posting a new ad counts', async () => {
+  const user = (id: string, freeAdsUsed: number, freeAdsBonus: number, role: string) => ({
+    id,
+    freeAdsUsed,
+    freeAdsBonus,
+    roles: [{ role: { name: role } }],
+    createdAt: new Date(),
+  });
+  const users = [
+    user('full', 5, 0, 'USER'),
+    user('waits', 2, 1, 'USER'),
+    user('shop', 5, 0, 'USER'),
+    user('admin', 0, 0, 'ADMIN'),
+  ];
+  const prisma: any = {
+    user: { findMany: async () => users, count: async () => users.length },
+    shop: {
+      findMany: async () => [
+        {
+          ownerId: 'shop',
+          approvalStatus: 'APPROVED',
+          subscriptionStatus: 'ACTIVE',
+          isTemporarilyDeactivated: false,
+          subscriptionExpiresAt: new Date(Date.now() + 86_400_000),
+        },
+      ],
+    },
+    listing: {
+      findMany: async () => [
+        { id: 'l1', sellerId: 'waits' },
+        { id: 'l2', sellerId: 'waits' },
+      ],
+    },
+    // l2 was live before, so freeAdsUsed includes it already.
+    moderationHistory: { findMany: async () => [{ targetId: 'l2' }] },
+  };
+  const { items } = await new AdminService(prisma).listUsers({ page: 1, limit: 20 } as any);
+  assert.deepEqual(
+    items.map((u) => u.adQuota),
+    [
+      { limit: 5, used: 5, waiting: 0, unlimitedBecause: null },
+      { limit: 6, used: 3, waiting: 1, unlimitedBecause: null },
+      { limit: 5, used: 5, waiting: 0, unlimitedBecause: 'SHOP' },
+      { limit: 5, used: 0, waiting: 0, unlimitedBecause: 'ADMIN' },
+    ],
+  );
+});
+
 test('Shop owner identity verification: private storage, pending, rejection, resubmission & admin blue tick', async () => {
   const { prisma } = createInMemoryPrismaMock();
   const stored: string[] = [];

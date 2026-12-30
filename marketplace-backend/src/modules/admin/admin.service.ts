@@ -28,6 +28,7 @@ import {
 } from '../../utils/payment_receipt';
 import {
   assertCanModerate,
+  findAdsAwaitingFirstReview,
   wasListingApprovedBefore,
 } from '../listings/listing_review';
 import { NotificationService } from '../notifications/notification.service';
@@ -960,6 +961,7 @@ export class AdminService {
       }),
       this.prisma.user.count({ where }),
     ]);
+    const adQuotas = await this.adQuotasOf(items);
 
     return {
       items: items.map((u) => ({
@@ -973,6 +975,7 @@ export class AdminService {
         verificationStatus: u.verificationStatus,
         freeAdsUsed: u.freeAdsUsed,
         freeAdsBonus: u.freeAdsBonus,
+        adQuota: adQuotas.get(u.id),
         isProtected: this.isProtectedSuperAdmin(u),
         roles: u.roles.map((r) => r.role.name),
         createdAt: u.createdAt.toISOString(),
@@ -984,6 +987,48 @@ export class AdminService {
         totalPages: Math.max(1, Math.ceil(total / query.limit)),
       },
     };
+  }
+
+  /** Free ads per user, counted the way posting a new ad counts them. */
+  private async adQuotasOf(
+    users: Array<{
+      id: string;
+      freeAdsUsed: number;
+      freeAdsBonus: number;
+      roles: Array<{ role: { name: RoleName } }>;
+    }>,
+  ) {
+    const ids = users.map((u) => u.id);
+    const [{ freeAdsQuota }, shops, waitingAds] = await Promise.all([
+      getMonetizationConfig(this.prisma),
+      this.prisma.shop.findMany({ where: { ownerId: { in: ids } } }),
+      findAdsAwaitingFirstReview(this.prisma, { sellerId: { in: ids } }),
+    ]);
+    const paidShopOwners = new Set(
+      shops.filter((s) => hasPaidActiveShopSubscription(s)).map((s) => s.ownerId),
+    );
+    return new Map(
+      users.map((u) => {
+        const isAdmin = u.roles.some(
+          ({ role }) =>
+            role.name === RoleName.ADMIN || role.name === RoleName.SUPER_ADMIN,
+        );
+        const waiting = waitingAds.filter((l) => l.sellerId === u.id).length;
+        return [
+          u.id,
+          {
+            limit: freeAdsQuota + u.freeAdsBonus,
+            used: u.freeAdsUsed + waiting,
+            waiting,
+            unlimitedBecause: isAdmin
+              ? ('ADMIN' as const)
+              : paidShopOwners.has(u.id)
+                ? ('SHOP' as const)
+                : null,
+          },
+        ];
+      }),
+    );
   }
 
   async getUserDetail(userId: string) {
@@ -1081,6 +1126,7 @@ export class AdminService {
       referralCode: user.referralCode,
       freeAdsUsed: user.freeAdsUsed,
       freeAdsBonus: user.freeAdsBonus,
+      adQuota: (await this.adQuotasOf([user])).get(user.id),
       roles: user.roles.map((r) => r.role.name),
       isProtected: this.isProtectedSuperAdmin(user),
       shop: user.shop,

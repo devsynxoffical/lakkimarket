@@ -102,6 +102,12 @@ export interface AdminUser {
   verificationStatus?: ShopVerificationStatus;
   freeAdsUsed?: number;
   freeAdsBonus?: number;
+  adQuota?: {
+    limit: number;
+    used: number;
+    waiting: number;
+    unlimitedBecause: 'ADMIN' | 'SHOP' | null;
+  };
   isProtected?: boolean;
   roles: RoleName[];
   createdAt: string;

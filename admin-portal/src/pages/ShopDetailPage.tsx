@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { BadgeCheck, MapPin, Phone, Store, User } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { adminApi } from '../lib/api';
 import { useLiveData } from '../hooks/useLiveData';
 import type { AdminShop } from '../types/admin';
-import { Button, Card, PageShell, StatusBadge } from '../components/ui';
+import { Card, PageShell, StatusBadge } from '../components/ui';
 import { ListingsPage } from './ListingsPage';
 
 /** One shop with all its ads, which can be moderated right here. */
@@ -20,14 +20,9 @@ export function ShopDetailPage() {
 
   if (!shop) {
     return (
-      <PageShell title="Shop Details">
+      <PageShell backTo="/shops" title="Shop Details">
         <Card className="p-8 text-center text-sm text-slate-500">
           <p>{loading ? 'Loading shop...' : 'Shop not found.'}</p>
-          {!loading && (
-            <Link to="/shops" className="font-semibold text-[#176B45]">
-              All Shops
-            </Link>
-          )}
         </Card>
       </PageShell>
     );
@@ -90,11 +85,6 @@ export function ShopDetailPage() {
                   ` • Expires ${shop.subscriptionExpiresAt.slice(0, 10)}`}
               </p>
             </div>
-            <Link to="/shops" className="shrink-0">
-              <Button size="sm" variant="outline">
-                All Shops
-              </Button>
-            </Link>
           </div>
         </Card>
       }

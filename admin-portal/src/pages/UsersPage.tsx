@@ -19,6 +19,7 @@ import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
 import { useLiveData, useDebounced } from '../hooks/useLiveData';
 import { RestrictUserModal } from '../components/ModerationModals';
+import { FreeAds } from '../components/FreeAds';
 import { useToast } from '../context/ToastContext';
 import type { AdminUser, RoleName } from '../types/admin';
 import { Button, Card, Modal, PageShell, StatusBadge } from '../components/ui';
@@ -259,7 +260,7 @@ export function UsersPage() {
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 <th className="p-4">User</th>
                 <th className="p-4">Roles</th>
-                <th className="p-4">Ads Quota</th>
+                <th className="p-4">Free Ads</th>
                 <th className="p-4">Status</th>
                 <th className="p-4 text-right">Actions</th>
               </tr>
@@ -317,7 +318,7 @@ export function UsersPage() {
                       </div>
                     </td>
                     <td className="p-4 text-xs text-slate-700 font-semibold">
-                      Used: {u.freeAdsUsed ?? 0} • Bonus: +{u.freeAdsBonus ?? 0}
+                      <FreeAds user={u} />
                     </td>
                     <td className="p-4">
                       <StatusBadge status={u.status} />
@@ -414,6 +415,11 @@ export function UsersPage() {
         title={`Quota & Verification — ${quotaTarget?.name}`}
       >
         <div className="space-y-4">
+          {(quotaTarget?.adQuota?.waiting ?? 0) > 0 && (
+            <p className="text-xs text-slate-500">
+              Ads waiting for approval are counted on top of this number.
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1">

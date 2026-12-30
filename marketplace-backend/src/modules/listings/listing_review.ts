@@ -184,16 +184,22 @@ export async function countAdsAwaitingFirstReview(
   sellerId: string,
   listingId?: string,
 ): Promise<number> {
-  const waiting = await db.listing.findMany({
-    where: {
-      ...(listingId ? { id: listingId } : {}),
-      sellerId,
-      deletedAt: null,
-      ...WAITING_FOR_REVIEW,
-    },
-    select: { id: true },
+  const ads = await findAdsAwaitingFirstReview(db, {
+    ...(listingId ? { id: listingId } : {}),
+    sellerId,
   });
-  if (waiting.length === 0) return 0;
+  return ads.length;
+}
+
+export async function findAdsAwaitingFirstReview(
+  db: Prisma.TransactionClient,
+  where: Prisma.ListingWhereInput,
+): Promise<Array<{ id: string; sellerId: string }>> {
+  const waiting = await db.listing.findMany({
+    where: { ...where, deletedAt: null, ...WAITING_FOR_REVIEW },
+    select: { id: true, sellerId: true },
+  });
+  if (waiting.length === 0) return [];
   const approvedBefore = await db.moderationHistory.findMany({
     where: {
       targetType: 'LISTING',
@@ -203,7 +209,8 @@ export async function countAdsAwaitingFirstReview(
     distinct: ['targetId'],
     select: { targetId: true },
   });
-  return waiting.length - approvedBefore.length;
+  const approvedIds = new Set(approvedBefore.map((h) => h.targetId));
+  return waiting.filter((l) => !approvedIds.has(l.id));
 }
 
 /** True when the ad was live before, so its free-ad quota is already used. */

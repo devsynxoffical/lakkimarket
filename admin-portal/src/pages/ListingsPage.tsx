@@ -307,6 +307,7 @@ export function ListingsPage({
 
   return (
     <PageShell
+      backTo={shopId ? '/shops' : sellerId ? '/users' : undefined}
       title={
         shopId
           ? 'Shop Details'

@@ -5,7 +5,8 @@ import { adminApi } from '../lib/api';
 import { formatDateTime } from '../lib/dates';
 import { useLiveData } from '../hooks/useLiveData';
 import type { AdminUserDetail } from '../types/admin';
-import { Button, Card, PageShell, StatusBadge } from '../components/ui';
+import { Card, PageShell, StatusBadge } from '../components/ui';
+import { FreeAds } from '../components/FreeAds';
 import { ListingsPage } from './ListingsPage';
 
 const HISTORY_LABELS: Record<string, string> = {
@@ -54,14 +55,9 @@ export function UserDetailPage() {
 
   if (!user || user.id !== id) {
     return (
-      <PageShell title="User Profile">
+      <PageShell backTo="/users" title="User Profile">
         <Card className="p-8 text-center text-sm text-slate-500">
           <p>{loading ? 'Loading user...' : 'User not found.'}</p>
-          {!loading && (
-            <Link to="/users" className="font-semibold text-[#176B45]">
-              All Users
-            </Link>
-          )}
         </Card>
       </PageShell>
     );
@@ -116,11 +112,6 @@ export function UserDetailPage() {
                   </span>
                 </p>
               </div>
-              <Link to="/users" className="shrink-0">
-                <Button size="sm" variant="outline">
-                  All Users
-                </Button>
-              </Link>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-slate-200">
@@ -160,11 +151,7 @@ export function UserDetailPage() {
                   )}
               </Field>
               <Field label="Free Ads">
-                <span>Used</span>{' '}
-                <span data-no-translate="true">{user.freeAdsUsed ?? 0}</span>
-                {' • '}
-                <span>Bonus</span>{' '}
-                <span data-no-translate="true">+{user.freeAdsBonus ?? 0}</span>
+                <FreeAds user={user} />
               </Field>
               <Field label="Shop">
                 {user.shop ? (

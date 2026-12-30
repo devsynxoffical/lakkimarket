@@ -1,14 +1,35 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { X } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { usePreferences } from '../context/PreferencesContext';
 
+/** Returns to the page before this one, or to `to` when there is none. */
+function BackButton({ to }: { to: string }) {
+  const { t } = usePreferences();
+  const navigate = useNavigate();
+  const openedDirectly = useLocation().key === 'default';
+  return (
+    <button
+      type="button"
+      onClick={() => (openedDirectly ? navigate(to) : navigate(-1))}
+      className="mb-2 inline-flex items-center gap-1.5 rounded-lg border border-[#E5E6E1] bg-white px-3 py-1.5 text-sm font-semibold text-[#14181c] hover:bg-slate-50 cursor-pointer"
+    >
+      <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
+      <span>{t('Back')}</span>
+    </button>
+  );
+}
+
 export function PageShell({
+  backTo,
   title,
   subtitle,
   actions,
   children,
 }: {
+  /** Shows a Back button; the page it opens when there is no earlier one. */
+  backTo?: string;
   title: string;
   subtitle?: string;
   actions?: React.ReactNode;
@@ -25,6 +46,7 @@ export function PageShell({
     >
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 pb-1 border-b border-[#E5E6E1]">
         <div className="pb-3">
+          {backTo && <BackButton to={backTo} />}
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111315]">
             {t(title)}
           </h1>
