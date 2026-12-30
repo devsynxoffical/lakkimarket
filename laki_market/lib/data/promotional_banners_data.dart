@@ -5,6 +5,20 @@ import '../models/banner_models.dart';
 abstract final class PromotionalBannersData {
   static const List<PromotionalBanner> defaultBanners = [
     PromotionalBanner(
+      id: 'banner_app_coming_soon',
+      title: 'Lakki Market App Coming Soon',
+      titleUr: 'لکی مارکیٹ ایپ جلد آ رہی ہے',
+      subtitle: 'On Google Play for Android',
+      subtitleUr: 'اینڈرائیڈ کے لیے گوگل پلے پر',
+      badgeText: 'Coming Soon',
+      imageUrl: 'assets/images/banners/banner_app_coming_soon.jpg',
+      actionType: BannerActionType.none,
+      targetUrl: '/home',
+      backgroundColorHex: '#176B45|#0C3B26',
+      sortOrder: -1,
+      isActive: true,
+    ),
+    PromotionalBanner(
       id: 'banner_welcome_en',
       title: 'Welcome to Laki Market',
       titleUr: 'لکی مارکیٹ میں خوش آمدید',

@@ -977,7 +977,11 @@ void main() {
       await tester.pumpWidget(wrap(state, const Scaffold(body: HomeScreen())));
       await tester.pumpAndSettle();
 
-      // First banner is always "Welcome to Laki Market", inactive banner never shows
+      // First banner announces the app, inactive banner never shows
+      expect(find.text('Lakki Market App Coming Soon'), findsOneWidget);
+      await tester.fling(find.byType(PageView), const Offset(-450, 0), 1000);
+      await tester.pumpAndSettle();
+
       expect(find.text('Welcome to Laki Market'), findsOneWidget);
       expect(find.text('Buy, Sell & Discover Near You'), findsOneWidget);
       expect(find.text('Hidden Inactive Banner'), findsNothing);
