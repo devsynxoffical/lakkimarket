@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../config/backend_config.dart';
 import '../data/pakistan_locations.dart';
 import '../models/marketplace_models.dart';
 import '../state/app_state.dart';
@@ -15,6 +14,7 @@ import '../widgets/auth_widgets.dart';
 import '../widgets/main_widgets.dart';
 import 'create_post_screen.dart';
 import 'listing_details_screen.dart';
+import 'shop_subscription_screens.dart';
 
 /// My Posts screen with all 6 status states & filter chips.
 class MyPostsScreen extends StatefulWidget {
@@ -168,9 +168,9 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
                       onAction: () => setState(() => _selectedFilter = 'All'),
                     )
                   : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
                       itemCount: posts.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
                       itemBuilder: (context, index) {
                         final item = posts[index];
                         return _MyPostCard(item: item);
@@ -252,12 +252,12 @@ class _MyPostCard extends StatelessWidget {
           ),
         );
       },
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(11),
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: item.status == PostStatus.rejected
                 ? AppColors.accentRed.withValues(alpha: 0.4)
@@ -272,13 +272,13 @@ class _MyPostCard extends StatelessWidget {
                 FeaturedPhoto(
                   item: item,
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(9),
                     child: (item.primaryImage.isEmpty &&
                             item.videoUrl != null &&
                             item.videoUrl!.isNotEmpty)
                         ? Container(
-                            width: 78,
-                            height: 78,
+                            width: 68,
+                            height: 68,
                             color: AppColors.charcoal,
                             alignment: Alignment.center,
                             child: const Column(
@@ -286,14 +286,14 @@ class _MyPostCard extends StatelessWidget {
                               children: [
                                 Icon(
                                   Icons.play_circle_fill,
-                                  size: 28,
+                                  size: 24,
                                   color: AppColors.white,
                                 ),
                                 SizedBox(height: 2),
                                 Text(
                                   'Video',
                                   style: TextStyle(
-                                    fontSize: 10,
+                                    fontSize: 9.5,
                                     fontWeight: FontWeight.w600,
                                     color: AppColors.white,
                                   ),
@@ -303,13 +303,13 @@ class _MyPostCard extends StatelessWidget {
                           )
                         : LakkiListingImage(
                             path: item.primaryImage,
-                            width: 78,
-                            height: 78,
+                            width: 68,
+                            height: 68,
                             fit: BoxFit.cover,
                           ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -317,21 +317,25 @@ class _MyPostCard extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: badgeBg,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              badgeText,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: badgeFg,
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: badgeBg,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                badgeText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: badgeFg,
+                                ),
                               ),
                             ),
                           ),
@@ -339,17 +343,18 @@ class _MyPostCard extends StatelessWidget {
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                const SizedBox(width: 6),
                                 Text(
-                                  'Rs. 50 fee',
+                                  'Rs. ${state.effectivePaidAdFeePkr}',
                                   style: TextStyle(
-                                    fontSize: 12,
+                                    fontSize: 11.5,
                                     fontWeight: FontWeight.w600,
                                     color: Theme.of(context)
                                         .colorScheme
                                         .onSurfaceVariant,
                                   ),
                                 ),
-                                const SizedBox(width: 4),
+                                const SizedBox(width: 2),
                                 _MyPostMoreMenu(
                                   item: item,
                                   onEdit: () => _openEditScreen(context),
@@ -363,18 +368,18 @@ class _MyPostCard extends StatelessWidget {
                             ),
                         ],
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 4),
                       Text(
                         item.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: 14.5,
                           fontWeight: FontWeight.w700,
                           color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 2),
                       if (item.status == PostStatus.draft)
                         Text(
                           'Tap to finish & publish',
@@ -399,47 +404,45 @@ class _MyPostCard extends StatelessWidget {
               ],
             ),
             if (item.status == PostStatus.pendingPayment) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               Container(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(9),
                 decoration: BoxDecoration(
-                  color: AppColors.charcoal.withValues(alpha: 0.05),
-                  borderRadius: BorderRadius.circular(10),
+                  color: AppColors.charcoal.withValues(alpha: 0.04),
+                  borderRadius: BorderRadius.circular(9),
                   border: Border.all(
-                    color: AppColors.charcoal.withValues(alpha: 0.12),
+                    color: AppColors.charcoal.withValues(alpha: 0.10),
                   ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Send your Rs. 50 payment proof and a screenshot of this '
-                      'post to Admin on WhatsApp for approval.',
+                      'Complete your Rs. ${state.effectivePaidAdFeePkr} payment and '
+                      'upload your Transaction ID or screenshot for approval.',
                       style: TextStyle(
-                        fontSize: 12.5,
-                        height: 1.4,
+                        fontSize: 12,
+                        height: 1.35,
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     ElevatedButton.icon(
                       onPressed: () {
-                        state.markPaymentSubmitted(item.id);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              BackendConfig.isApiEnabled
-                                  ? 'Rs. 50 proof submitted for verification.'
-                                  : 'Saved locally only (Phase 1 offline mode). Cloud payment verification is disabled.',
-                            ),
-                            backgroundColor: AppColors.primaryGreen,
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                AdPaymentScreen(listingId: item.id),
                           ),
                         );
                       },
-                      icon: const Icon(Icons.chat_outlined, size: 17),
-                      label: const Text('Send Proof on WhatsApp'),
+                      icon: const Icon(Icons.payment_outlined, size: 16),
+                      label: Text(
+                        'Pay & Verify (Rs. ${state.effectivePaidAdFeePkr})',
+                      ),
                       style: ElevatedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(44),
+                        elevation: 0,
+                        minimumSize: const Size.fromHeight(38),
                       ),
                     ),
                   ],
@@ -508,7 +511,7 @@ class _MyPostCard extends StatelessWidget {
             if (item.status == PostStatus.active ||
                 item.canResume ||
                 item.status == PostStatus.rejected) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   if (item.canEdit)
@@ -516,7 +519,7 @@ class _MyPostCard extends StatelessWidget {
                       child: OutlinedButton(
                         onPressed: () => _openEditScreen(context),
                         style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(40),
+                          minimumSize: const Size.fromHeight(36),
                         ),
                         child: const Text('Edit Post'),
                       ),
@@ -531,7 +534,7 @@ class _MyPostCard extends StatelessWidget {
                           ),
                         ),
                         style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(40),
+                          minimumSize: const Size.fromHeight(36),
                         ),
                         child: const Text('Post a New Ad'),
                       ),
@@ -543,10 +546,11 @@ class _MyPostCard extends StatelessWidget {
                         onPressed: () =>
                             runAdAction(context, AdAction.deactivate, item),
                         style: ElevatedButton.styleFrom(
+                          elevation: 0,
                           backgroundColor:
                               AppColors.accentRed.withValues(alpha: 0.14),
                           foregroundColor: AppColors.accentRed,
-                          minimumSize: const Size.fromHeight(40),
+                          minimumSize: const Size.fromHeight(36),
                         ),
                         child: const Text('Deactivate'),
                       ),
@@ -558,10 +562,11 @@ class _MyPostCard extends StatelessWidget {
                       child: ElevatedButton.icon(
                         onPressed: () =>
                             runAdAction(context, AdAction.resume, item),
-                        icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                        icon: const Icon(Icons.play_arrow_rounded, size: 17),
                         label: Text(item.resumeLabel),
                         style: ElevatedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(40),
+                          elevation: 0,
+                          minimumSize: const Size.fromHeight(36),
                         ),
                       ),
                     ),
