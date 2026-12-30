@@ -78,10 +78,14 @@ class _MyAppState extends State<MyApp> {
             builder: (context, child) {
               return AnnotatedRegion<SystemUiOverlayStyle>(
                 value: AppTheme.systemUiOverlayStyleFor(context),
-                child: Directionality(
-                  textDirection:
-                      _appState.isUrdu ? TextDirection.rtl : TextDirection.ltr,
-                  child: child ?? const SizedBox.shrink(),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+                  child: Directionality(
+                    textDirection:
+                        _appState.isUrdu ? TextDirection.rtl : TextDirection.ltr,
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               );
             },

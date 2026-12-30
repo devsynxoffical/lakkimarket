@@ -940,6 +940,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               onRefresh: state.refreshListings,
               child: CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
+              keyboardDismissBehavior:
+                  ScrollViewKeyboardDismissBehavior.onDrag,
               slivers: [
                 if (_searchQuery.trim().isEmpty &&
                     state.activeBanners.isNotEmpty)
