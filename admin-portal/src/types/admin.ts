@@ -343,6 +343,7 @@ export interface AdminBanner {
   subtitleUr: string | null;
   badgeText: string | null;
   imageUrl: string;
+  imagePublicId: string | null;
   actionType: 'CATEGORY' | 'LISTING' | 'SHOP' | 'URL' | 'NONE';
   actionTarget: string | null;
   backgroundColor: string;

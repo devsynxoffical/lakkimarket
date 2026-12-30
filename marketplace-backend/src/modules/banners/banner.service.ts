@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { CloudinaryProvider } from '../../config/cloudinary';
 import { AppError } from '../../middleware/error_handler';
@@ -32,6 +33,20 @@ export class BannerService {
     return this.prisma.promotionalBanner.findMany({
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
     });
+  }
+
+  async uploadImage(buffer: Buffer) {
+    if (!this.cloudinary) throw new AppError(503, 'Picture storage is not set up');
+    return this.cloudinary.uploadImage(buffer, {
+      folder: 'lakki-market/banners',
+      publicId: `banner_${randomUUID()}`,
+    });
+  }
+
+  private async deleteImage(publicId: string | null) {
+    if (publicId && this.cloudinary?.isConfigured()) {
+      await this.cloudinary.deleteImage(publicId).catch(() => {});
+    }
   }
 
   async createBanner(input: CreateBannerInput, adminId?: string) {
@@ -120,6 +135,11 @@ export class BannerService {
       },
     });
 
+    // The old picture is no longer shown anywhere.
+    if (existing.imagePublicId !== updated.imagePublicId) {
+      await this.deleteImage(existing.imagePublicId);
+    }
+
     if (
       adminId &&
       this.prisma.adminLog &&
@@ -148,9 +168,7 @@ export class BannerService {
 
     await this.prisma.promotionalBanner.delete({ where: { id } });
 
-    if (existing.imagePublicId && this.cloudinary?.isConfigured()) {
-      await this.cloudinary.deleteImage(existing.imagePublicId).catch(() => {});
-    }
+    await this.deleteImage(existing.imagePublicId);
 
     if (
       adminId &&

@@ -46,10 +46,13 @@ async function request<T>(
   body?: unknown,
 ): Promise<T> {
   const headers = await getAuthHeaders();
+  const isUpload = body instanceof FormData;
+  // The browser sets the type of an upload itself.
+  if (isUpload) delete headers['Content-Type'];
   const res = await fetch(`${API_BASE}${path}`, {
     method,
     headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: isUpload ? body : body !== undefined ? JSON.stringify(body) : undefined,
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -372,6 +375,16 @@ export const adminApi = {
       '/api/v1/banners/admin',
     );
     return res.banners;
+  },
+
+  async uploadBannerImage(image: Blob) {
+    const form = new FormData();
+    form.append('image', image, 'banner.jpg');
+    return request<{ url: string; publicId: string }>(
+      'POST',
+      '/api/v1/banners/image',
+      form,
+    );
   },
 
   async createBanner(payload: Partial<AdminBanner>) {

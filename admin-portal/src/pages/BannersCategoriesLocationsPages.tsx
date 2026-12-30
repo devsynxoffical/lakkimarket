@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { FolderTree, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
+import { FolderTree, MapPin, Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import { shrinkImage } from '../lib/shrinkImage';
 import { adminApi } from '../lib/api';
 import { useLiveData, useDebounced } from '../hooks/useLiveData';
 import { useToast } from '../context/ToastContext';
@@ -13,6 +14,7 @@ const EMPTY_BANNER = {
   subtitleUr: '',
   badgeText: '',
   imageUrl: '',
+  imagePublicId: null as string | null,
   actionType: 'NONE' as AdminBanner['actionType'],
   actionTarget: '',
   colorFrom: '#176B45',
@@ -42,7 +44,9 @@ export function BannersPage() {
   // 'NEW' while adding a banner.
   const [target, setTarget] = useState<AdminBanner | 'NEW' | null>(null);
   const [form, setForm] = useState(EMPTY_BANNER);
-  const set = (changes: Partial<typeof EMPTY_BANNER>) => setForm({ ...form, ...changes });
+  const set = (changes: Partial<typeof EMPTY_BANNER>) =>
+    setForm((current) => ({ ...current, ...changes }));
+  const [uploading, setUploading] = useState(false);
 
   const { loading, reload: load } = useLiveData(
     () => adminApi.listBanners(),
@@ -66,6 +70,7 @@ export function BannersPage() {
       subtitleUr: b.subtitleUr ?? '',
       badgeText: b.badgeText ?? '',
       imageUrl: b.imageUrl,
+      imagePublicId: b.imagePublicId,
       actionType: b.actionType,
       actionTarget: b.actionTarget ?? '',
       colorFrom: from,
@@ -86,7 +91,27 @@ export function BannersPage() {
     }
   };
 
+  const handlePicture = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    // Lets the same file be chosen again after an error.
+    e.target.value = '';
+    if (!file) return;
+    setUploading(true);
+    try {
+      const { url, publicId } = await adminApi.uploadBannerImage(await shrinkImage(file));
+      set({ imageUrl: url, imagePublicId: publicId });
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Upload failed', 'error');
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const handleSave = () => {
+    if (!form.imageUrl) {
+      notify('Please choose a picture', 'error');
+      return;
+    }
     const { colorFrom, colorTo, sortOrder, ...rest } = form;
     const payload = {
       ...rest,
@@ -210,9 +235,38 @@ export function BannersPage() {
               <input dir="rtl" className={BANNER_INPUT} value={form.subtitleUr} onChange={(e) => set({ subtitleUr: e.target.value })} />
             </BannerField>
           </div>
-          <BannerField label="Picture link (https)">
-            <input dir="ltr" className={BANNER_INPUT} value={form.imageUrl} onChange={(e) => set({ imageUrl: e.target.value })} />
-          </BannerField>
+          <div>
+            <span className="block text-xs font-bold text-slate-600 mb-1">Picture</span>
+            <div className="flex items-center gap-3">
+              {form.imageUrl ? (
+                <img
+                  src={form.imageUrl}
+                  alt=""
+                  className="w-32 h-24 shrink-0 rounded-xl object-cover border border-slate-200"
+                />
+              ) : (
+                <div className="w-32 h-24 shrink-0 rounded-xl border border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-400">
+                  No picture
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <label
+                  className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold focus-within:ring-2 focus-within:ring-[#176B45] ${uploading ? 'opacity-60' : 'cursor-pointer hover:bg-slate-50'}`}
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>{uploading ? 'Uploading...' : 'Choose Picture'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    disabled={uploading}
+                    onChange={handlePicture}
+                  />
+                </label>
+                <p className="text-xs text-slate-500">A wide picture looks best.</p>
+              </div>
+            </div>
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <BannerField label="Badge">
               <input className={BANNER_INPUT} value={form.badgeText} onChange={(e) => set({ badgeText: e.target.value })} />
@@ -249,7 +303,7 @@ export function BannersPage() {
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setTarget(null)}>Cancel</Button>
-            <Button onClick={handleSave}>Save Banner</Button>
+            <Button onClick={handleSave} disabled={uploading}>Save Banner</Button>
           </div>
         </div>
       </Modal>

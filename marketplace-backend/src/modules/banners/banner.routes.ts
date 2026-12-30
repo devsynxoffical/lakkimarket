@@ -7,6 +7,11 @@ import {
   createAuthMiddleware,
   requireRole,
 } from '../../middleware/auth.middleware';
+import { AppError } from '../../middleware/error_handler';
+import {
+  detectImageMimeType,
+  imageUploadMiddleware,
+} from '../../middleware/upload.middleware';
 import { sendSuccess } from '../../utils/api_response';
 import { BannerService } from './banner.service';
 import { createBannerSchema, updateBannerSchema } from './banner.validation';
@@ -55,6 +60,24 @@ export function createBannerRouter(
           req.authUser?.id,
         );
         return sendSuccess(res, { banner }, 'Banner created successfully', 201);
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/image',
+    requireAuth,
+    requireRole(RoleName.ADMIN, RoleName.SUPER_ADMIN),
+    imageUploadMiddleware.single('image'),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.file?.buffer || !detectImageMimeType(req.file.buffer)) {
+          throw new AppError(400, 'Please choose a JPG, PNG or WebP picture');
+        }
+        const image = await bannerService.uploadImage(req.file.buffer);
+        return sendSuccess(res, image, 'Banner picture uploaded', 201);
       } catch (err) {
         return next(err);
       }
