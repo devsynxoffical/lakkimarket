@@ -267,15 +267,6 @@ class AppState extends ChangeNotifier {
     return visible;
   }
 
-  List<ListingItem> get soldListings => _listings
-      .where(
-        (e) =>
-            e.status == PostStatus.sold &&
-            e.visibility == ListingVisibility.marketplace &&
-            !_blockedUsers.containsKey(e.effectiveOwnerId),
-      )
-      .toList();
-
   List<ListingItem> get mySoldListings =>
       myPosts.where((e) => e.status == PostStatus.sold).toList();
 
@@ -301,7 +292,11 @@ class AppState extends ChangeNotifier {
   List<ListingItem> get recentlyViewedListings => _recentlyViewedIds
       .map((id) => _listings.where((e) => e.id == id).firstOrNull)
       .whereType<ListingItem>()
-      .where((e) => !_blockedUsers.containsKey(e.effectiveOwnerId))
+      .where(
+        (e) =>
+            e.status == PostStatus.active &&
+            !_blockedUsers.containsKey(e.effectiveOwnerId),
+      )
       .toList();
 
   void clearRecentlyViewed() {
@@ -595,7 +590,10 @@ class AppState extends ChangeNotifier {
       _mergePublicShops(results[2]);
       if (userId != null) {
         _mergeMyListings(results[3]);
-        _mergeFavoriteListings(results[4]);
+        _mergeFavoriteListings(
+          results[4],
+          liveIds: {..._idsIn(results[0]), ..._idsIn(results[2])},
+        );
       }
     } else {
       _refreshAgain = true;
@@ -686,7 +684,7 @@ class AppState extends ChangeNotifier {
   }
 
   /// The feed holds only the newest ads, so a category loads its own.
-  Future<void> loadCategoryListings(String category, {bool sold = false}) async {
+  Future<void> loadCategoryListings(String category) async {
     if (!BackendConfig.isApiEnabled) return;
     final before = _feedSignature();
     final changesAtStart = _localChanges;
@@ -696,7 +694,6 @@ class AppState extends ChangeNotifier {
           'categorySlug': slug,
           'limit': '50',
           'sort': 'featured',
-          if (sold) 'showSold': 'true',
         }),
     ]);
     if (_localChanges != changesAtStart) return;
@@ -738,16 +735,31 @@ class AppState extends ChangeNotifier {
     // own non-active listings (pending/paused/sold/rejected) which live in My Ads.
     final isWholeFeed = total != null && total <= remoteListings.length;
     final remoteIds = remoteListings.map((e) => e.id).toSet();
+    // Otherwise it holds the featured ads and then the newest ones, so newer
+    // ads missing from it are not live anymore either.
+    final oldestPlainMs = remoteListings
+        .where((e) => !e.isFeatured)
+        .fold<int?>(
+          null,
+          (oldest, e) =>
+              oldest == null || e.createdAtMs < oldest ? e.createdAtMs : oldest,
+        );
+    bool mayBeLive(ListingItem e) =>
+        !isWholeFeed &&
+        (e.status != PostStatus.active ||
+            oldestPlainMs == null ||
+            (!e.isFeatured && e.createdAtMs <= oldestPlainMs));
     _listings = [
       ...remoteListings,
       ..._listings.where(
         (e) =>
             !remoteIds.contains(e.id) &&
-            (!isWholeFeed ||
+            (mayBeLive(e) ||
                 e.isShopOnly ||
                 e.id.startsWith('post_') ||
                 e.status == PostStatus.sold ||
-                _savedIds.contains(e.id) ||
+                // Checked with the saved ads.
+                (_isLoggedIn && _savedIds.contains(e.id)) ||
                 (_isLoggedIn &&
                     e.effectiveOwnerId == _userId &&
                     e.status != PostStatus.active)),
@@ -1190,7 +1202,22 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
-  bool _mergeFavoriteListings(ApiResponse res) {
+  static Set<String> _idsIn(ApiResponse res) {
+    if (!res.ok || res.data is! Map<String, dynamic>) return const {};
+    final data = res.data as Map<String, dynamic>;
+    return {
+      for (final key in const ['items', 'products'])
+        for (final e in (data[key] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>())
+          if (e['id'] is String) e['id'] as String,
+    };
+  }
+
+  /// [liveIds] are the ads the server just sent as live.
+  bool _mergeFavoriteListings(
+    ApiResponse res, {
+    required Set<String> liveIds,
+  }) {
     if (!res.ok || res.data == null) return false;
     final rawList = res.data is List
         ? res.data as List<dynamic>
@@ -1204,7 +1231,19 @@ class AppState extends ChangeNotifier {
         .map(_listingFromBackendJson)
         .where((e) => e.id.isNotEmpty)
         .toList();
-    if (favItems.isEmpty) return false;
+    // The server sends saved ads that are live or sold. The other ones were
+    // deactivated, paused or deleted by their seller.
+    final favIds = favItems.map((e) => e.id).toSet();
+    _listings = [
+      for (final e in _listings)
+        if (!_savedIds.contains(e.id) ||
+            favIds.contains(e.id) ||
+            liveIds.contains(e.id) ||
+            !_isOnServer(e.id) ||
+            e.effectiveOwnerId == _userId)
+          e,
+    ];
+    if (favItems.isEmpty) return true;
     for (final item in favItems) {
       _savedIds.add(item.id);
     }
@@ -1942,6 +1981,15 @@ class AppState extends ChangeNotifier {
     final guestId = await _backend.loadGuestId();
     final res =
         await _api.get('/api/v1/listings/$id', query: {'guestId': guestId});
+    if (res.statusCode == 404) {
+      // Its seller removed it from sale since the last refresh.
+      _listings = [
+        for (final e in _listings)
+          if (e.id != id || (_isLoggedIn && e.effectiveOwnerId == _userId)) e,
+      ];
+      notifyListeners();
+      return;
+    }
     if (!res.ok || res.data is! Map<String, dynamic>) return;
     final views =
         ((res.data as Map<String, dynamic>)['viewsCount'] as num?)?.toInt();
@@ -1981,7 +2029,6 @@ class AppState extends ChangeNotifier {
     String category = 'All',
     String? subcategory,
     DateTime? postedAfter,
-    bool showSold = false,
     String? province,
     String? district,
     String? area,
@@ -1997,10 +2044,7 @@ class AppState extends ChangeNotifier {
     final results = _listings.where((item) {
       if (item.visibility != ListingVisibility.marketplace) return false;
       if (_blockedUsers.containsKey(item.effectiveOwnerId)) return false;
-      final matchesStatus = showSold
-          ? item.status == PostStatus.sold
-          : item.status == PostStatus.active;
-      if (!matchesStatus) return false;
+      if (item.status != PostStatus.active) return false;
       if (category != 'All' &&
           MarketplaceCategories.normalizeCategory(item.category) !=
               MarketplaceCategories.normalizeCategory(category)) {
@@ -2963,7 +3007,15 @@ class AppState extends ChangeNotifier {
       _changeOwnPost(id, action: 'sold', status: PostStatus.sold);
 
   Future<BackendActionResult> pausePost(String id) =>
-      _changeOwnPost(id, action: 'pause', status: PostStatus.deactivated);
+      _changeOwnPost(id, action: 'pause', status: PostStatus.paused);
+
+  Future<BackendActionResult> deactivatePost(String id, String reason) =>
+      _changeOwnPost(
+        id,
+        action: 'deactivate',
+        status: PostStatus.deactivated,
+        body: {'reason': reason},
+      );
 
   Future<BackendActionResult> resumePost(String id) =>
       _changeOwnPost(id, action: 'resume', status: PostStatus.active);
@@ -2977,6 +3029,7 @@ class AppState extends ChangeNotifier {
     String id, {
     required String action,
     required PostStatus status,
+    Map<String, dynamic>? body,
   }) async {
     final item = listingById(id);
     if (item == null) {
@@ -2990,7 +3043,7 @@ class AppState extends ChangeNotifier {
     if (!auth.success) return auth;
     var updated = item.copyWith(status: status);
     if (BackendConfig.isApiEnabled && _isOnServer(id)) {
-      final res = await _api.patch('/api/v1/listings/$id/$action');
+      final res = await _api.patch('/api/v1/listings/$id/$action', body: body);
       _localChanges++;
       if (!res.ok || res.data is! Map<String, dynamic>) {
         // The ad may have changed meanwhile, for example by an admin.
@@ -3719,7 +3772,8 @@ class AppState extends ChangeNotifier {
         'PENDING_PAYMENT' => PostStatus.pendingPayment,
         'REJECTED' => PostStatus.rejected,
         'SOLD' => PostStatus.sold,
-        'PAUSED' => PostStatus.deactivated,
+        'PAUSED' => PostStatus.paused,
+        'DEACTIVATED' => PostStatus.deactivated,
         'EXPIRED' => PostStatus.expired,
         _ => PostStatus.active,
       },
@@ -3727,6 +3781,7 @@ class AppState extends ChangeNotifier {
       rejectionReason: j['rejectionReason'] as String?,
       rejectedByAdmin: j['rejectedByAdmin'] == true,
       pausedByAdmin: j['pausedByAdmin'] == true,
+      deactivationReason: j['deactivationReason'] as String?,
     );
   }
 

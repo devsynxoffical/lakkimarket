@@ -5,6 +5,11 @@ enum PostStatus {
   pendingApproval,
   pendingPayment,
   draft,
+
+  /// Hidden for a while.
+  paused,
+
+  /// Ended by its seller, who gave a reason.
   deactivated,
   expired,
   rejected,
@@ -61,6 +66,7 @@ class ListingItem {
     this.rejectionReason,
     this.rejectedByAdmin = false,
     this.pausedByAdmin = false,
+    this.deactivationReason,
   });
 
   final String id;
@@ -113,6 +119,16 @@ class ListingItem {
   /// Only an admin can resume this ad.
   final bool pausedByAdmin;
 
+  /// Why the ad was deactivated. Known for the user's own ads.
+  final String? deactivationReason;
+
+  /// An expired ad is deactivated too.
+  bool get isDeactivated =>
+      status == PostStatus.deactivated || status == PostStatus.expired;
+
+  bool get canDeactivate =>
+      canPause || (status == PostStatus.paused && !pausedByAdmin);
+
   bool get canEdit =>
       status != PostStatus.sold &&
       !(status == PostStatus.rejected && rejectedByAdmin);
@@ -121,11 +137,12 @@ class ListingItem {
       status == PostStatus.active || status == PostStatus.pendingApproval;
 
   bool get canResume =>
-      status == PostStatus.expired ||
-      (status == PostStatus.deactivated && !pausedByAdmin);
+      isDeactivated || (status == PostStatus.paused && !pausedByAdmin);
 
   bool get canMarkSold =>
-      status == PostStatus.active || status == PostStatus.deactivated;
+      status == PostStatus.active ||
+      status == PostStatus.paused ||
+      isDeactivated;
 
   bool get isShopOnly => visibility == ListingVisibility.shopOnly;
 
@@ -237,6 +254,8 @@ class ListingItem {
         if (rejectionReason != null) 'rejectionReason': rejectionReason,
         if (rejectedByAdmin) 'rejectedByAdmin': true,
         if (pausedByAdmin) 'pausedByAdmin': true,
+        if (deactivationReason != null)
+          'deactivationReason': deactivationReason,
       };
 
   factory ListingItem.fromJson(Map<String, dynamic> json) {
@@ -304,6 +323,7 @@ class ListingItem {
       rejectionReason: json['rejectionReason'] as String?,
       rejectedByAdmin: json['rejectedByAdmin'] == true,
       pausedByAdmin: json['pausedByAdmin'] == true,
+      deactivationReason: json['deactivationReason'] as String?,
     );
   }
 
@@ -393,6 +413,7 @@ class ListingItem {
       rejectionReason: rejectionReason,
       rejectedByAdmin: rejectedByAdmin,
       pausedByAdmin: pausedByAdmin,
+      deactivationReason: deactivationReason,
     );
   }
 }

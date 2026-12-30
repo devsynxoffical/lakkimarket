@@ -12,6 +12,7 @@ import {
   createListingSchema,
   myListingsQuerySchema,
   searchListingsQuerySchema,
+  deactivateListingSchema,
   updateListingSchema,
 } from './listing.validation';
 
@@ -164,6 +165,27 @@ export function createListingRouter(
           req.authUser.id,
         );
         return sendSuccess(res, updated, 'Listing paused');
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.patch(
+    '/:id/deactivate',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) {
+          throw new AppError(401, 'Authentication required');
+        }
+        const { reason } = deactivateListingSchema.parse(req.body ?? {});
+        const updated = await listingService.deactivateListing(
+          String(req.params.id),
+          req.authUser.id,
+          reason,
+        );
+        return sendSuccess(res, updated, 'Listing deactivated');
       } catch (err) {
         return next(err);
       }

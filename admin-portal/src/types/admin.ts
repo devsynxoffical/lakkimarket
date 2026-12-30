@@ -7,7 +7,8 @@ export type ListingStatus =
   | 'REJECTED'
   | 'SOLD'
   | 'PAUSED'
-  | 'EXPIRED';
+  | 'EXPIRED'
+  | 'DEACTIVATED';
 export type ListingVisibility = 'MARKETPLACE' | 'SHOP_ONLY';
 export type ShopApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export type ShopSubscriptionStatus =
@@ -136,6 +137,7 @@ export interface AdminListing {
   autoReviewNote?: string | null;
   pausedFrom?: ListingStatus | null;
   pausedByAdmin?: boolean;
+  deactivationReason?: string | null;
   expiresAt: string | null;
   createdAt: string;
   images?: AdminListingImage[];

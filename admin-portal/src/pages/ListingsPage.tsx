@@ -36,7 +36,7 @@ const STATUS_TABS = [
   { status: 'SOLD', label: 'Sold' },
   { status: 'PAUSED', label: 'Paused' },
   { status: 'REJECTED', label: 'Rejected' },
-  { status: 'EXPIRED', label: 'Expired' },
+  { status: 'DEACTIVATED', label: 'Deactivated' },
   { status: 'PENDING_PAYMENT', label: 'Pending Payment' },
 ];
 
@@ -61,7 +61,15 @@ function actionsFor(ad: AdminListing) {
   };
 }
 
+/** An expired ad is a deactivated one; its note says that it expired. */
+const shownStatus = (ad: AdminListing) =>
+  ad.status === 'EXPIRED' ? 'DEACTIVATED' : ad.status;
+
 function statusNote(ad: AdminListing): string | null {
+  if (ad.status === 'EXPIRED') return 'Reason: Expired';
+  if (ad.status === 'DEACTIVATED') {
+    return `Deactivated by the seller. Reason: ${ad.deactivationReason ?? 'Not given'}`;
+  }
   if (ad.status === 'PAUSED') {
     if (ad.pausedByAdmin) return 'Paused by admin';
     return ad.pausedFrom ? 'Paused by the seller' : null;
@@ -428,7 +436,7 @@ export function ListingsPage({
                         <StatusBadge status={item.visibility} />
                       </td>
                       <td className="p-4">
-                        <StatusBadge status={item.status} />
+                        <StatusBadge status={shownStatus(item)} />
                       </td>
                       <td className="p-4">
                         <div className="flex items-center justify-end gap-1">
@@ -633,7 +641,7 @@ export function ListingsPage({
               <div className="lg:col-span-2 space-y-4">
                 <div className="p-4 rounded-2xl bg-[#ECEFE9]/70 border border-slate-200 space-y-2">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <StatusBadge status={detail.status} />
+                    <StatusBadge status={shownStatus(detail)} />
                     <StatusBadge status={detail.visibility} />
                     {detail.isFeatured && (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#d99a35]/20 text-[#9a6700]">

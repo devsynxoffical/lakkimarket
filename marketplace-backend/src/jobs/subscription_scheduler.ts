@@ -183,8 +183,8 @@ export async function runShopSubscriptionChecks(
     for (const listing of overdueListings) {
       const title = 'Ad Expired';
       const body = listing.title
-        ? `Your ad "${listing.title}" has been expired. Republish it.`
-        : 'Your ad has been expired. Republish it.';
+        ? `Your ad "${listing.title}" has expired and is now deactivated. You can activate it again.`
+        : 'Your ad has expired and is now deactivated. You can activate it again.';
       await notifications.createAndDispatch({
         userId: listing.sellerId,
         type: NotificationType.LISTING_EXPIRED,

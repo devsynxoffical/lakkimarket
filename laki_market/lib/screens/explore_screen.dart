@@ -22,7 +22,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
   final _maxPriceController = TextEditingController();
 
   bool _showFilters = false;
-  bool _showActiveOnly = true;
   String _category = 'All Categories';
   String _postingDate = 'Any time';
   String _province = 'All Pakistan';
@@ -65,7 +64,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
       _province = 'All Pakistan';
       _district = 'All Districts';
       _area = 'All Areas';
-      _showActiveOnly = true;
     });
   }
 
@@ -96,7 +94,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
       query: _searchController.text,
       category: _category == 'All Categories' ? 'All' : _category,
       postedAfter: _postedAfter,
-      showSold: !_showActiveOnly,
       province: _province,
       district: _district,
       area: _area,
@@ -227,13 +224,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         _area = 'All Areas';
                       }),
                     ),
-                    _ActiveFilterChip(
-                      label: _showActiveOnly
-                          ? l10n.t('active_listings')
-                          : l10n.t('sold_listings'),
-                      onRemove: () =>
-                          setState(() => _showActiveOnly = !_showActiveOnly),
-                    ),
                   ],
                 ),
                 if (_showFilters) ...[
@@ -282,10 +272,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                 onChanged: (v) {
                                   setState(() => _category = v);
                                   if (v != 'All Categories') {
-                                    state.loadCategoryListings(
-                                      v,
-                                      sold: !_showActiveOnly,
-                                    );
+                                    state.loadCategoryListings(v);
                                   }
                                 },
                               ),
@@ -354,28 +341,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                 value: _area,
                                 items: areas,
                                 onChanged: (v) => setState(() => _area = v),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _TogglePill(
-                                label: l10n.t('active_listings'),
-                                selected: _showActiveOnly,
-                                onTap: () =>
-                                    setState(() => _showActiveOnly = true),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: _TogglePill(
-                                label: l10n.t('sold_listings'),
-                                selected: !_showActiveOnly,
-                                onTap: () =>
-                                    setState(() => _showActiveOnly = false),
                               ),
                             ),
                           ],
@@ -590,41 +555,3 @@ class _PriceField extends StatelessWidget {
   }
 }
 
-class _TogglePill extends StatelessWidget {
-  const _TogglePill({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final onSurface = Theme.of(context).colorScheme.onSurface;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        height: 40,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected
-              ? AppColors.primaryGreen
-              : onSurface.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            color: selected ? AppColors.white : onSurface,
-          ),
-        ),
-      ),
-    );
-  }
-}

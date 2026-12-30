@@ -45,7 +45,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int? _minPrice;
   int? _maxPrice;
   String _sortBy = 'newest';
-  bool _showSold = false;
   String? _subcategory;
   bool _awaitingLocationSettings = false;
   bool _initialLocationRequested = false;
@@ -124,8 +123,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _filterArea != 'All Areas' ||
       _minPrice != null ||
       _maxPrice != null ||
-      _sortBy != 'newest' ||
-      _showSold;
+      _sortBy != 'newest';
 
   bool _guestDialogOpen = false;
 
@@ -152,15 +150,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _minPrice = null;
       _maxPrice = null;
       _sortBy = 'newest';
-      _showSold = false;
     });
   }
 
-  void _selectCategory(String category, {bool sold = false}) {
+  void _selectCategory(String category) {
     setState(() {
       _selectedCategory = category;
       _subcategory = null;
-      _showSold = sold;
     });
     if (category != 'All') {
       unawaited(AppScope.of(context).loadCategoryListings(category));
@@ -226,7 +222,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
         );
-      case 'pause' || 'resume' || 'markSold' || 'delete':
+      case 'pause' || 'deactivate' || 'resume' || 'markSold' || 'delete':
         await runAdAction(context, AdAction.values.byName(action), item);
       case 'share':
         final res = await state.shareService.shareListing(item);
@@ -503,7 +499,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     var tempDistrict = _filterDistrict;
     var tempArea = _filterArea;
     var tempSort = _sortBy;
-    var tempShowSold = _showSold;
     final minCtrl = TextEditingController(
       text: _minPrice != null ? _minPrice.toString() : '',
     );
@@ -576,7 +571,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             tempDistrict = 'All Districts';
                             tempArea = 'All Areas';
                             tempSort = 'newest';
-                            tempShowSold = false;
                           });
                         },
                         child: const Text('Reset'),
@@ -718,17 +712,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     },
                   ),
                   const SizedBox(height: 6),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: tempShowSold,
-                    onChanged: (v) => setSheetState(() => tempShowSold = v),
-                    title: const Text(
-                      'Show Sold listings',
-                      style: TextStyle(fontSize: 13.5),
-                    ),
-                    activeThumbColor: AppColors.primaryGreen,
-                  ),
-                  const SizedBox(height: 12),
                   ElevatedButton(
                     onPressed: () {
                       setState(() {
@@ -740,13 +723,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         _minPrice = int.tryParse(minCtrl.text.trim());
                         _maxPrice = int.tryParse(maxCtrl.text.trim());
                         _sortBy = tempSort;
-                        _showSold = tempShowSold;
                       });
                       if (tempCategory != 'All') {
                         unawaited(
                           AppScope.of(context).loadCategoryListings(
                             tempCategory,
-                            sold: tempShowSold,
                           ),
                         );
                       }
@@ -775,7 +756,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       query: _searchQuery,
       category: _selectedCategory,
       subcategory: _subcategory,
-      showSold: _showSold,
       province: _filterProvince,
       district: _filterDistrict,
       area: _filterArea,
@@ -982,18 +962,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         itemCount:
-                            MarketplaceCategories.visualCategories.length + 2,
+                            MarketplaceCategories.visualCategories.length + 1,
                         separatorBuilder: (_, _) => const SizedBox(width: 0),
                         itemBuilder: (context, index) {
-                          // "All" and "Sold", then the categories.
-                          if (index < 2) {
-                            final isSoldTile = index == 1;
-                            final selected = isSoldTile
-                                ? _showSold
-                                : _selectedCategory == 'All' && !_showSold;
+                          if (index == 0) {
+                            final selected = _selectedCategory == 'All';
                             return InkWell(
-                              onTap: () =>
-                                  _selectCategory('All', sold: isSoldTile),
+                              onTap: () => _selectCategory('All'),
                               borderRadius: BorderRadius.circular(10),
                               child: SizedBox(
                                 width: 54,
@@ -1014,9 +989,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                         ),
                                       ),
                                       child: Icon(
-                                        isSoldTile
-                                            ? Icons.sell_outlined
-                                            : Icons.grid_view_rounded,
+                                        Icons.grid_view_rounded,
                                         size: 24,
                                         color: selected
                                             ? AppColors.white
@@ -1025,7 +998,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     ),
                                     const SizedBox(height: 5),
                                     Text(
-                                      isSoldTile ? 'Sold' : 'All',
+                                      'All',
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       textAlign: TextAlign.center,
@@ -1047,7 +1020,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           }
 
                           final cat =
-                              MarketplaceCategories.visualCategories[index - 2];
+                              MarketplaceCategories.visualCategories[index - 1];
                           final selected = _selectedCategory == cat.name;
                           return InkWell(
                             onTap: () => _selectCategory(cat.name),
@@ -1140,7 +1113,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ),
                 if (_searchQuery.trim().isEmpty &&
-                    !_showSold &&
                     _selectedCategory == 'All' &&
                     state.recentlyViewedListings.isNotEmpty) ...[
                   SliverToBoxAdapter(
@@ -1244,11 +1216,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ],
                         Expanded(
                           child: Text(
-                            _showSold
-                                ? 'Sold'
-                                : state.currentLocation.isAllPakistan
-                                    ? 'All Ads'
-                                    : 'Nearby Ads',
+                            state.currentLocation.isAllPakistan
+                                ? 'All Ads'
+                                : 'Nearby Ads',
                             style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w700,
@@ -1262,7 +1232,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               Navigator.of(context).push(
                                 MaterialPageRoute<void>(
                                   builder: (_) => AllListingsScreen(
-                                    title: _showSold ? 'Sold' : 'All Ads',
+                                    title: 'All Ads',
                                     query: _searchQuery,
                                     category: _selectedCategory,
                                     subcategory: _subcategory,
@@ -1272,7 +1242,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     minPrice: _minPrice,
                                     maxPrice: _maxPrice,
                                     sortBy: _sortBy,
-                                    showSold: _showSold,
                                   ),
                                 ),
                               );
@@ -1298,9 +1267,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       child: LakkiStateView(
                         icon: Icons.search_off_rounded,
                         title: l10n.t('no_listings_found'),
-                        message: _showSold
-                            ? 'Ads marked as sold will appear here.'
-                            : 'Try another category, location, or reset your filters.',
+                        message:
+                            'Try another category, location, or reset your filters.',
                         actionLabel: 'Reset Filter',
                         onAction: _resetAllFilters,
                       ),
@@ -1561,6 +1529,11 @@ class _MinimalProductCard extends StatelessWidget {
                                   const PopupMenuItem(
                                     value: 'pause',
                                     child: Text('Pause Ad'),
+                                  ),
+                                if (item.canDeactivate)
+                                  const PopupMenuItem(
+                                    value: 'deactivate',
+                                    child: Text('Deactivate Ad'),
                                   ),
                                 if (item.canResume)
                                   const PopupMenuItem(

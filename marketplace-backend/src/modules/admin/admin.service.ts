@@ -440,7 +440,14 @@ export class AdminService {
   async listListings(query: AdminListingsQuery) {
     const where: Prisma.ListingWhereInput = {
       deletedAt: null,
-      ...(query.status ? { status: query.status } : {}),
+      ...(query.status === ListingStatus.DEACTIVATED
+        ? // An expired ad is deactivated too.
+          {
+            status: { in: [ListingStatus.DEACTIVATED, ListingStatus.EXPIRED] },
+          }
+        : query.status
+          ? { status: query.status }
+          : {}),
       ...(query.visibility ? { visibility: query.visibility } : {}),
       ...(query.categoryId ? { categoryId: query.categoryId } : {}),
       ...(query.sellerId ? { sellerId: query.sellerId } : {}),

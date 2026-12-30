@@ -19,7 +19,6 @@ class AllListingsScreen extends StatefulWidget {
     this.maxPrice,
     this.sortBy = 'newest',
     this.subcategory,
-    this.showSold = false,
   });
 
   final String title;
@@ -32,7 +31,6 @@ class AllListingsScreen extends StatefulWidget {
   final int? maxPrice;
   final String sortBy;
   final String? subcategory;
-  final bool showSold;
 
   @override
   State<AllListingsScreen> createState() => _AllListingsScreenState();
@@ -74,7 +72,6 @@ class _AllListingsScreenState extends State<AllListingsScreen> {
       minPrice: widget.minPrice,
       maxPrice: widget.maxPrice,
       sortBy: widget.sortBy,
-      showSold: widget.showSold,
     );
     final shown = items.take(_visibleCount).toList();
     final onSurface = Theme.of(context).colorScheme.onSurface;

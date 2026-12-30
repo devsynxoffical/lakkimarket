@@ -18,6 +18,8 @@ const MODERATION_STEPS: Record<ListingStatus, ListingStatus[]> = {
   APPROVED: ['REJECTED', 'PAUSED', 'EXPIRED'],
   PAUSED: ['APPROVED', 'REJECTED'],
   EXPIRED: ['REJECTED'],
+  // Only the seller can activate it again.
+  DEACTIVATED: ['REJECTED'],
   REJECTED: ['APPROVED', 'REJECTED'],
   SOLD: [],
 };
@@ -119,7 +121,11 @@ export async function reviewStatusAfterSellerEdit(
     // Correcting an ad the automatic check rejected resubmits it.
     return ListingStatus.PENDING;
   }
-  if (listing.status === ListingStatus.PAUSED && contentChanged) {
+  if (
+    (listing.status === ListingStatus.PAUSED ||
+      listing.status === ListingStatus.DEACTIVATED) &&
+    contentChanged
+  ) {
     // New content is checked before the ad is live again.
     await tx.listing.update({
       where: { id: listing.id },

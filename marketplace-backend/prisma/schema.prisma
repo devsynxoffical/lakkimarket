@@ -41,6 +41,7 @@ enum ListingStatus {
   SOLD
   PAUSED
   EXPIRED
+  DEACTIVATED
 }
 
 enum ListingVisibility {
@@ -442,7 +443,9 @@ model Listing {
   viewsCount        Int              @default(0) @map("views_count")
   autoReviewedAt    DateTime?        @map("auto_reviewed_at")
   autoReviewNote    String?          @map("auto_review_note")
-  /// What a paused ad goes back to when its seller resumes it.
+  /// Why the seller deactivated the ad.
+  deactivationReason String?        @map("deactivation_reason")
+  /// What a paused or deactivated ad goes back to when its seller resumes it.
   pausedFrom        ListingStatus?   @map("paused_from")
   /// Paused by an admin, so only an admin can resume it.
   pausedByAdmin     Boolean          @default(false) @map("paused_by_admin")

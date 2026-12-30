@@ -35,7 +35,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
     'Pending Payment',
     'Pending Approval',
     'Paused',
-    'Expired',
+    'Deactivated',
     'Draft',
     'Rejected',
     'Sold',
@@ -45,8 +45,9 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
         'Active' => status == PostStatus.active,
         'Pending Payment' => status == PostStatus.pendingPayment,
         'Pending Approval' => status == PostStatus.pendingApproval,
-        'Paused' => status == PostStatus.deactivated,
-        'Expired' => status == PostStatus.expired,
+        'Paused' => status == PostStatus.paused,
+        'Deactivated' => status == PostStatus.deactivated ||
+            status == PostStatus.expired,
         'Draft' => status == PostStatus.draft,
         'Rejected' => status == PostStatus.rejected,
         'Sold' => status == PostStatus.sold,
@@ -221,15 +222,15 @@ class _MyPostCard extends StatelessWidget {
           Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.10),
           Theme.of(context).colorScheme.onSurfaceVariant,
         ),
-      PostStatus.deactivated => (
+      PostStatus.paused => (
           item.pausedByAdmin ? 'Paused by admin' : 'Paused',
           Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.10),
           Theme.of(context).colorScheme.onSurfaceVariant,
         ),
-      PostStatus.expired => (
-          'Expired',
-          AppColors.accentRed.withValues(alpha: 0.14),
-          AppColors.accentRed,
+      PostStatus.deactivated || PostStatus.expired => (
+          'Deactivated',
+          AppColors.charcoal,
+          AppColors.white,
         ),
       PostStatus.rejected => (
           'Rejected',
@@ -383,15 +384,6 @@ class _MyPostCard extends StatelessWidget {
                                 Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         )
-                      else if (item.status == PostStatus.expired)
-                        const Text(
-                          'Your ad has been expired. Republish it.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.accentRed,
-                          ),
-                        )
                       else
                         Text(
                           item.formattedPrice,
@@ -490,6 +482,18 @@ class _MyPostCard extends StatelessWidget {
                 ),
               ),
             ],
+            if (item.isDeactivated) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Reason: ${item.status == PostStatus.expired ? 'Expired' : item.deactivationReason ?? 'Not given'}\n'
+                'Buyers cannot see this ad. You can activate it again.',
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.4,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
             if (item.pausedByAdmin) ...[
               const SizedBox(height: 10),
               Text(
@@ -537,14 +541,14 @@ class _MyPostCard extends StatelessWidget {
                     Expanded(
                       child: ElevatedButton(
                         onPressed: () =>
-                            runAdAction(context, AdAction.markSold, item),
+                            runAdAction(context, AdAction.deactivate, item),
                         style: ElevatedButton.styleFrom(
                           backgroundColor:
                               AppColors.accentRed.withValues(alpha: 0.14),
                           foregroundColor: AppColors.accentRed,
                           minimumSize: const Size.fromHeight(40),
                         ),
-                        child: const Text('Mark as Sold'),
+                        child: const Text('Deactivate'),
                       ),
                     ),
                   ],
@@ -556,9 +560,7 @@ class _MyPostCard extends StatelessWidget {
                             runAdAction(context, AdAction.resume, item),
                         icon: const Icon(Icons.play_arrow_rounded, size: 18),
                         label: Text(
-                          item.status == PostStatus.expired
-                              ? 'Republish'
-                              : 'Resume',
+                          item.isDeactivated ? 'Activate Again' : 'Resume',
                         ),
                         style: ElevatedButton.styleFrom(
                           minimumSize: const Size.fromHeight(40),
@@ -624,7 +626,7 @@ class _MyPostMoreMenu extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Text(
-                  item.status == PostStatus.expired ? 'Republish' : 'Resume',
+                  item.isDeactivated ? 'Activate Again' : 'Resume',
                 ),
               ],
             ),
@@ -637,6 +639,17 @@ class _MyPostMoreMenu extends StatelessWidget {
                 Icon(Icons.pause_circle_outline, size: 18),
                 SizedBox(width: 10),
                 Text('Pause'),
+              ],
+            ),
+          ),
+        if (item.canDeactivate)
+          const PopupMenuItem<String>(
+            value: 'deactivate',
+            child: Row(
+              children: [
+                Icon(Icons.visibility_off_outlined, size: 18),
+                SizedBox(width: 10),
+                Text('Deactivate'),
               ],
             ),
           ),
@@ -784,7 +797,7 @@ class SavedPostsScreen extends StatelessWidget {
                                             if (item.status == PostStatus.sold)
                                               Center(
                                                 child: Opacity(
-                                                  opacity: 0.35,
+                                                  opacity: 0.9,
                                                   child: Container(
                                                     padding: const EdgeInsets
                                                         .symmetric(

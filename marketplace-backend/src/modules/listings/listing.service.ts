@@ -116,6 +116,8 @@ export interface ListingDto {
   /** The seller has to publish a new ad. */
   rejectedByAdmin: boolean;
   pausedByAdmin: boolean;
+  /** Set on deactivated and expired ads. */
+  deactivationReason: string | null;
   expiresAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -180,6 +182,12 @@ export function toListingDto(
     rejectedByAdmin: isRejectedByAdmin(listing),
     pausedByAdmin:
       listing.status === ListingStatus.PAUSED && listing.pausedByAdmin,
+    deactivationReason:
+      listing.status === ListingStatus.EXPIRED
+        ? 'Expired'
+        : listing.status === ListingStatus.DEACTIVATED
+          ? listing.deactivationReason
+          : null,
     expiresAt: listing.expiresAt ? listing.expiresAt.toISOString() : null,
     createdAt: listing.createdAt.toISOString(),
     updatedAt: listing.updatedAt.toISOString(),
@@ -1003,15 +1011,52 @@ export class ListingService {
     );
   }
 
+  /** Ends the ad for buyers. Its seller can activate it again. */
+  async deactivateListing(
+    listingId: string,
+    actorUserId: string,
+    reason: string,
+  ) {
+    const existing = await this.getOwnedListingOrThrow(listingId, actorUserId);
+    const isPaused = existing.status === ListingStatus.PAUSED;
+    if (isPaused && existing.pausedByAdmin) {
+      throw new AppError(
+        403,
+        'An admin paused this ad. Please contact support',
+      );
+    }
+    if (
+      !isPaused &&
+      existing.status !== ListingStatus.APPROVED &&
+      existing.status !== ListingStatus.PENDING
+    ) {
+      throw new AppError(
+        400,
+        `Cannot deactivate a listing with status ${existing.status}`,
+      );
+    }
+    return this.changeOwnStatus(
+      existing,
+      ListingStatus.DEACTIVATED,
+      {
+        pausedFrom: isPaused ? existing.pausedFrom : existing.status,
+        pausedByAdmin: false,
+        deactivationReason: reason,
+      },
+      `Seller deactivated the ad: ${reason}`,
+    );
+  }
+
   async resumeListing(listingId: string, actorUserId: string) {
     const existing = await this.getOwnedListingOrThrow(listingId, actorUserId);
     if (
       existing.status !== ListingStatus.PAUSED &&
+      existing.status !== ListingStatus.DEACTIVATED &&
       existing.status !== ListingStatus.EXPIRED
     ) {
       throw new AppError(
         400,
-        `Only PAUSED or EXPIRED listings can be resumed (current: ${existing.status})`,
+        `Only PAUSED, DEACTIVATED or EXPIRED listings can be resumed (current: ${existing.status})`,
       );
     }
     if (existing.status === ListingStatus.PAUSED && existing.pausedByAdmin) {
@@ -1028,7 +1073,8 @@ export class ListingService {
       existing.expiresAt <= new Date();
     // An ad that was live and has not changed needs no second review.
     const wasLive =
-      existing.status === ListingStatus.PAUSED &&
+      (existing.status === ListingStatus.PAUSED ||
+        existing.status === ListingStatus.DEACTIVATED) &&
       existing.pausedFrom === ListingStatus.APPROVED;
     return this.changeOwnStatus(
       existing,
@@ -1037,6 +1083,7 @@ export class ListingService {
         : ListingStatus.PENDING,
       {
         pausedFrom: null,
+        deactivationReason: null,
         ...(shouldRefreshExpiry
           ? {
               expiresAt: new Date(
@@ -1053,7 +1100,9 @@ export class ListingService {
     const existing = await this.getOwnedListingOrThrow(listingId, actorUserId);
     if (
       existing.status !== ListingStatus.APPROVED &&
-      existing.status !== ListingStatus.PAUSED
+      existing.status !== ListingStatus.PAUSED &&
+      existing.status !== ListingStatus.DEACTIVATED &&
+      existing.status !== ListingStatus.EXPIRED
     ) {
       throw new AppError(
         400,

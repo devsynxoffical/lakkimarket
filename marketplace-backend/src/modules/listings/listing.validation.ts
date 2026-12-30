@@ -132,6 +132,10 @@ export const myListingsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).optional().default(20),
 });
 
+export const deactivateListingSchema = z
+  .object({ reason: z.string().trim().min(3).max(200) })
+  .strict();
+
 export type CreateListingInput = z.infer<typeof createListingSchema>;
 export type UpdateListingInput = z.infer<typeof updateListingSchema>;
 export type SearchListingsQuery = z.infer<typeof searchListingsQuerySchema>;

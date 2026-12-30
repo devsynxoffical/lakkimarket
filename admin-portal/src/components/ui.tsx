@@ -139,6 +139,7 @@ export function StatusBadge({ status }: { status: string }) {
     BLOCKED: 'bg-[#991B1B]',
     EXPIRED: 'bg-[#9CA3AF]',
     PAUSED: 'bg-[#6B7280]',
+    DEACTIVATED: 'bg-[#9CA3AF]',
     DISMISSED: 'bg-[#9CA3AF]',
     SOLD: 'bg-[#4F46E5]',
     REFUNDED: 'bg-[#7C3AED]',
