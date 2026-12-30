@@ -312,7 +312,10 @@ class ShopSubscriptionDetailsScreen extends StatelessWidget {
                           ? '${shop.daysRemaining} day(s)'
                           : '0 days',
                 ),
-                if (shop.isTemporarilyDeactivated) ...[
+                if (shop.isTemporarilyDeactivated ||
+                    shop.subscriptionStatus == ShopSubscriptionStatus.expired ||
+                    shop.subscriptionStatus ==
+                        ShopSubscriptionStatus.suspended) ...[
                   const SizedBox(height: 8),
                   Container(
                     width: double.infinity,
@@ -322,7 +325,7 @@ class ShopSubscriptionDetailsScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: const Text(
-                      'Your shop is temporarily hidden because the subscription expired. All your shop & product data is preserved. Renew to restore visibility.',
+                      'Your shop is temporarily hidden due to pending subscription dues. All your shop & product data is safe. Pay PKR 300/month to restore visibility.',
                       style: TextStyle(
                         color: AppColors.accentRed,
                         fontSize: 12.5,

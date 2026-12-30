@@ -571,7 +571,11 @@ export class ShopService {
       if (existingCount >= config.freeShopProductsLimit) {
         await this.prisma.shop.update({
           where: { id: shop.id },
-          data: { subscriptionStatus: ShopSubscriptionStatus.EXPIRED },
+          data: {
+            subscriptionStatus: ShopSubscriptionStatus.EXPIRED,
+            isTemporarilyDeactivated: true,
+            deactivatedAt: new Date(),
+          },
         });
         await this.notifications.createAndDispatch({
           userId: ownerId,

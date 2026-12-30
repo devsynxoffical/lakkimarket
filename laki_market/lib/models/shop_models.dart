@@ -548,6 +548,10 @@ class ShopModel {
   bool get isOnFreePlan =>
       isSubscriptionActive && subscriptionExpiresAtMs == null;
 
+  /// Approved with an active paid monthly subscription.
+  bool get hasPaidSubscription =>
+      isSubscriptionActive && subscriptionExpiresAtMs != null;
+
   int get daysRemaining {
     if (subscriptionExpiresAtMs == null) return 0;
     final diff = subscriptionExpiresAtMs! - DateTime.now().millisecondsSinceEpoch;

@@ -341,6 +341,30 @@ class ManageShopScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
+                if (shop.isApproved &&
+                    !shop.isSubscriptionActive &&
+                    !shop.subscriptionHistory.any(
+                      (s) => s.status == ShopSubscriptionStatus.pending,
+                    )) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                const RenewShopSubscriptionScreen(),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.payments_outlined, size: 18),
+                      label: Text(
+                        'Pay PKR ${state.effectiveShopSubscriptionFeePkr}/mo to Reactivate',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 Row(
                   children: [
                     Expanded(
@@ -446,12 +470,42 @@ class ManageShopScreen extends StatelessWidget {
               ),
               TextButton(
                 onPressed: () {
+                  final hasPendingPayment = shop.subscriptionHistory.any(
+                    (s) => s.status == ShopSubscriptionStatus.pending,
+                  );
                   if (!shop.isSubscriptionActive) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(_planText(shop, products, state)),
                       ),
                     );
+                    if (shop.isApproved && !hasPendingPayment) {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const RenewShopSubscriptionScreen(),
+                        ),
+                      );
+                    }
+                    return;
+                  }
+                  final shopOnlyCount =
+                      products.where((p) => p.isShopOnly).length;
+                  if (shop.isOnFreePlan &&
+                      shopOnlyCount >= state.effectiveFreeShopProductsLimit) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Free ${state.effectiveFreeShopProductsLimit}-listing limit reached. Pay PKR ${state.effectiveShopSubscriptionFeePkr}/month for unlimited shop listings.',
+                        ),
+                      ),
+                    );
+                    if (!hasPendingPayment) {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const RenewShopSubscriptionScreen(),
+                        ),
+                      );
+                    }
                     return;
                   }
                   Navigator.of(context).push(

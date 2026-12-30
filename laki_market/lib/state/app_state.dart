@@ -204,7 +204,7 @@ class AppState extends ChangeNotifier {
       ? freeAdsLimit
       : (freeAdsLimit - _freePostsUsed).clamp(0, freeAdsLimit);
   int get freePostsUsed => _freePostsUsed;
-  bool get hasActiveShopSubscription => myShop?.isSubscriptionActive ?? false;
+  bool get hasActiveShopSubscription => myShop?.hasPaidSubscription ?? false;
   bool get hasUnlimitedAds => hasActiveShopSubscription;
   int _freeAdsBonus = 0;
   int get freeAdsBonus => _freeAdsBonus;
