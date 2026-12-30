@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import cors from 'cors';
 import express from 'express';
@@ -61,6 +62,15 @@ export function createApp(deps: AppDependencies = {}) {
   // shares one rate-limit bucket.
   app.set('trust proxy', 1);
   app.use(helmet());
+  // Pictures of the built-in Home slides, also shown in the admin panel.
+  app.use(
+    '/static/banners',
+    express.static(path.join(__dirname, '..', 'assets', 'banners'), {
+      maxAge: '7d',
+      setHeaders: (res) =>
+        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'),
+    }),
+  );
   app.use(
     cors({
       origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN.split(','),

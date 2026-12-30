@@ -14,7 +14,7 @@ export class BannerService {
 
   async listActiveBanners() {
     const now = new Date();
-    return this.prisma.promotionalBanner.findMany({
+    const banners = await this.prisma.promotionalBanner.findMany({
       where: {
         isActive: true,
         AND: [
@@ -24,6 +24,8 @@ export class BannerService {
       },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
     });
+    // The app reads the colour under this name.
+    return banners.map((b) => ({ ...b, backgroundColorHex: b.backgroundColor }));
   }
 
   async listAllBanners() {
@@ -44,7 +46,9 @@ export class BannerService {
     const created = await this.prisma.promotionalBanner.create({
       data: {
         title: input.title,
+        titleUr: input.titleUr || null,
         subtitle: input.subtitle ?? null,
+        subtitleUr: input.subtitleUr || null,
         badgeText: input.badgeText ?? null,
         imageUrl: input.imageUrl,
         imagePublicId: input.imagePublicId ?? null,
@@ -88,7 +92,11 @@ export class BannerService {
       where: { id },
       data: {
         ...(input.title !== undefined ? { title: input.title } : {}),
+        ...(input.titleUr !== undefined ? { titleUr: input.titleUr || null } : {}),
         ...(input.subtitle !== undefined ? { subtitle: input.subtitle } : {}),
+        ...(input.subtitleUr !== undefined
+          ? { subtitleUr: input.subtitleUr || null }
+          : {}),
         ...(input.badgeText !== undefined ? { badgeText: input.badgeText } : {}),
         ...(input.imageUrl !== undefined ? { imageUrl: input.imageUrl } : {}),
         ...(input.imagePublicId !== undefined

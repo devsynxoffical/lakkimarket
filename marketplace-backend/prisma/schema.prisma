@@ -484,7 +484,9 @@ model Listing {
 model PromotionalBanner {
   id              String    @id @default(uuid()) @db.Uuid
   title           String
+  titleUr         String?   @map("title_ur")
   subtitle        String?
+  subtitleUr      String?   @map("subtitle_ur")
   badgeText       String?   @map("badge_text")
   imageUrl        String    @map("image_url")
   imagePublicId   String?   @map("image_public_id")

@@ -58,7 +58,9 @@ class PromotionalBanner {
 
   PromotionalBanner copyWith({
     String? title,
+    String? titleUr,
     String? subtitle,
+    String? subtitleUr,
     String? badgeText,
     String? imageUrl,
     BannerActionType? actionType,
@@ -72,7 +74,9 @@ class PromotionalBanner {
     return PromotionalBanner(
       id: id,
       title: title ?? this.title,
+      titleUr: titleUr ?? this.titleUr,
       subtitle: subtitle ?? this.subtitle,
+      subtitleUr: subtitleUr ?? this.subtitleUr,
       badgeText: badgeText ?? this.badgeText,
       imageUrl: imageUrl ?? this.imageUrl,
       actionType: actionType ?? this.actionType,
@@ -88,7 +92,9 @@ class PromotionalBanner {
   Map<String, dynamic> toJson() => {
         'id': id,
         'title': title,
+        if (titleUr != null) 'titleUr': titleUr,
         if (subtitle != null) 'subtitle': subtitle,
+        if (subtitleUr != null) 'subtitleUr': subtitleUr,
         if (badgeText != null) 'badgeText': badgeText,
         'imageUrl': imageUrl,
         'actionType': actionType.name,
@@ -110,7 +116,9 @@ class PromotionalBanner {
     return PromotionalBanner(
       id: json['id'] as String? ?? '',
       title: json['title'] as String? ?? '',
+      titleUr: json['titleUr'] as String?,
       subtitle: json['subtitle'] as String?,
+      subtitleUr: json['subtitleUr'] as String?,
       badgeText: json['badgeText'] as String?,
       imageUrl: json['imageUrl'] as String? ?? '',
       actionType: actionType,

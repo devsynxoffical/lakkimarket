@@ -6,172 +6,250 @@ import { useToast } from '../context/ToastContext';
 import type { AdminBanner, AdminCategory, AdminLocation } from '../types/admin';
 import { Button, Card, Modal, PageShell, StatusBadge } from '../components/ui';
 
+const EMPTY_BANNER = {
+  title: '',
+  titleUr: '',
+  subtitle: '',
+  subtitleUr: '',
+  badgeText: '',
+  imageUrl: '',
+  actionType: 'NONE' as AdminBanner['actionType'],
+  actionTarget: '',
+  colorFrom: '#176B45',
+  colorTo: '#0C3B26',
+  sortOrder: '0',
+};
+
+const bannerColors = (value: string | null) => {
+  const [from = '#176B45', to = from] = (value || '#176B45').split('|');
+  return { from, to };
+};
+
+const BANNER_INPUT = 'w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white';
+
+function BannerField({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="block text-xs font-bold text-slate-600 mb-1">{label}</span>
+      {children}
+    </label>
+  );
+}
+
 export function BannersPage() {
   const { notify } = useToast();
   const [items, setItems] = useState<AdminBanner[]>([]);
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({
-    title: '',
-    subtitle: '',
-    badgeText: 'PROMO',
-    imageUrl: 'https://placehold.co/1200x480/176b45/ffffff?text=Lakki+Market',
-    actionType: 'CATEGORY' as AdminBanner['actionType'],
-    actionTarget: 'mobiles',
-    backgroundColor: '#176B45',
-    sortOrder: '1',
-    isActive: true,
-  });
+  // 'NEW' while adding a banner.
+  const [target, setTarget] = useState<AdminBanner | 'NEW' | null>(null);
+  const [form, setForm] = useState(EMPTY_BANNER);
+  const set = (changes: Partial<typeof EMPTY_BANNER>) => setForm({ ...form, ...changes });
 
-  const { reload: load } = useLiveData(
+  const { loading, reload: load } = useLiveData(
     () => adminApi.listBanners(),
     setItems,
     [],
     'Failed to load banners',
   );
 
-  const handleCreate = async () => {
+  const openNew = () => {
+    const last = Math.max(-1, ...items.map((b) => b.sortOrder));
+    setForm({ ...EMPTY_BANNER, sortOrder: String(last + 1) });
+    setTarget('NEW');
+  };
+
+  const openEdit = (b: AdminBanner) => {
+    const { from, to } = bannerColors(b.backgroundColor);
+    setForm({
+      title: b.title,
+      titleUr: b.titleUr ?? '',
+      subtitle: b.subtitle ?? '',
+      subtitleUr: b.subtitleUr ?? '',
+      badgeText: b.badgeText ?? '',
+      imageUrl: b.imageUrl,
+      actionType: b.actionType,
+      actionTarget: b.actionTarget ?? '',
+      colorFrom: from,
+      colorTo: to,
+      sortOrder: String(b.sortOrder),
+    });
+    setTarget(b);
+  };
+
+  const run = async (action: () => Promise<unknown>, done: string) => {
     try {
-      await adminApi.createBanner({
-        ...form,
-        sortOrder: Number(form.sortOrder) || 0,
-      });
-      notify('Promotional banner created!', 'success');
-      setOpen(false);
+      await action();
+      notify(done, 'success');
+      setTarget(null);
       void load();
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Create failed', 'error');
+      notify(err instanceof Error ? err.message : 'Update failed', 'error');
     }
+  };
+
+  const handleSave = () => {
+    const { colorFrom, colorTo, sortOrder, ...rest } = form;
+    const payload = {
+      ...rest,
+      backgroundColor: `${colorFrom}|${colorTo}`,
+      sortOrder: Number(sortOrder) || 0,
+    };
+    void run(
+      () =>
+        target === 'NEW' || !target
+          ? adminApi.createBanner({ ...payload, isActive: true })
+          : adminApi.updateBanner(target.id, payload),
+      'Banner saved',
+    );
   };
 
   return (
     <PageShell
       title="Promotional Banners & Sliders"
-      subtitle="Design, schedule, reorder, and toggle home-screen promotional banners."
+      subtitle="The slides on the app's Home screen, in the order users see them."
       actions={
-        <Button onClick={() => setOpen(true)}>
+        <Button onClick={openNew}>
           <Plus className="w-4 h-4" />
           New Banner
         </Button>
       }
     >
+      {items.length === 0 && (
+        <Card className="p-8 text-center text-sm text-slate-500">
+          {loading ? 'Loading banners...' : 'No banners. The app shows no slides on Home.'}
+        </Card>
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {items.map((b) => (
-          <Card key={b.id} className="overflow-hidden">
-            <div
-              className="p-6 text-white relative"
-              style={{ backgroundColor: b.backgroundColor || '#176B45' }}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
+        {items.map((b, index) => {
+          const { from, to } = bannerColors(b.backgroundColor);
+          return (
+            <Card key={b.id} className="overflow-hidden">
+              <div
+                className={`p-4 text-white flex items-center gap-4 ${b.isActive ? '' : 'opacity-50'}`}
+                style={{ backgroundImage: `linear-gradient(135deg, ${from}, ${to})` }}
+              >
+                <div className="flex-1 min-w-0" data-no-translate="true">
                   {b.badgeText && (
-                    <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-white/20 backdrop-blur-xs mb-2">
+                    <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-white/20 mb-2">
                       {b.badgeText}
                     </span>
                   )}
-                  <h3 className="text-xl font-extrabold">{b.title}</h3>
-                  {b.subtitle && <p className="text-sm text-white/85 mt-1">{b.subtitle}</p>}
+                  <h3 dir="auto" className="text-lg font-extrabold">{b.title}</h3>
+                  {b.subtitle && (
+                    <p dir="auto" className="text-sm text-white/85 mt-0.5">{b.subtitle}</p>
+                  )}
+                  {b.titleUr && b.titleUr !== b.title && (
+                    <p dir="rtl" className="text-sm text-white/85 mt-2">{b.titleUr}</p>
+                  )}
                 </div>
-                <StatusBadge status={b.isActive ? 'ACTIVE' : 'PAUSED'} />
+                <img
+                  src={b.imageUrl}
+                  alt=""
+                  className="w-32 h-24 sm:w-40 sm:h-28 shrink-0 rounded-xl object-cover bg-white/10"
+                />
               </div>
-            </div>
-            <div className="p-4 flex items-center justify-between text-xs text-slate-600 bg-white">
-              <span>
-                Order #{b.sortOrder} • Action: <strong>{b.actionType}</strong> ({b.actionTarget || '—'})
-              </span>
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={async () => {
-                    await adminApi.updateBanner(b.id, { isActive: !b.isActive });
-                    notify('Banner visibility toggled', 'success');
-                    void load();
-                  }}
-                >
-                  {b.isActive ? 'Hide' : 'Show'}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="crimson"
-                  onClick={async () => {
-                    await adminApi.deleteBanner(b.id);
-                    notify('Banner deleted', 'info');
-                    void load();
-                  }}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </Button>
+              <div className="p-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 bg-white">
+                <div className="flex items-center gap-2">
+                  <span>
+                    <span>Slide</span>{' '}
+                    <strong data-no-translate="true">{index + 1}</strong>
+                  </span>
+                  <StatusBadge status={b.isActive ? 'ACTIVE' : 'HIDDEN'} />
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="outline" onClick={() => openEdit(b)}>
+                    Edit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      run(
+                        () => adminApi.updateBanner(b.id, { isActive: !b.isActive }),
+                        b.isActive ? 'Banner hidden' : 'Banner shown',
+                      )
+                    }
+                  >
+                    {b.isActive ? 'Hide' : 'Show'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="crimson"
+                    title="Delete"
+                    onClick={() => {
+                      if (window.confirm(`Delete the banner "${b.title}"?`)) {
+                        void run(() => adminApi.deleteBanner(b.id), 'Banner deleted');
+                      }
+                    }}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
               </div>
-            </div>
-          </Card>
-        ))}
+            </Card>
+          );
+        })}
       </div>
 
-      <Modal open={open} onClose={() => setOpen(false)} title="Create Promotional Banner">
+      <Modal
+        open={target !== null}
+        onClose={() => setTarget(null)}
+        title={target === 'NEW' ? 'Create Promotional Banner' : 'Edit Banner'}
+      >
         <div className="space-y-3">
-          <input
-            placeholder="Banner Title"
-            value={form.title}
-            onChange={(e) => setForm({ ...form, title: e.target.value })}
-            className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-          />
-          <input
-            placeholder="Subtitle"
-            value={form.subtitle}
-            onChange={(e) => setForm({ ...form, subtitle: e.target.value })}
-            className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-          />
-          <input
-            placeholder="Image URL (Cloudinary / HTTPS)"
-            value={form.imageUrl}
-            onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-            className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-          />
-          <div className="grid grid-cols-3 gap-2">
-            <input
-              placeholder="Badge"
-              value={form.badgeText}
-              onChange={(e) => setForm({ ...form, badgeText: e.target.value })}
-              className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-            />
-            <input
-              type="color"
-              value={form.backgroundColor}
-              onChange={(e) => setForm({ ...form, backgroundColor: e.target.value })}
-              className="w-full h-10 rounded-xl border border-slate-300 p-1"
-            />
-            <input
-              type="number"
-              placeholder="Sort Order"
-              value={form.sortOrder}
-              onChange={(e) => setForm({ ...form, sortOrder: e.target.value })}
-              className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <BannerField label="Title">
+              <input className={BANNER_INPUT} value={form.title} onChange={(e) => set({ title: e.target.value })} />
+            </BannerField>
+            <BannerField label="Title in Urdu">
+              <input dir="rtl" className={BANNER_INPUT} value={form.titleUr} onChange={(e) => set({ titleUr: e.target.value })} />
+            </BannerField>
+            <BannerField label="Subtitle">
+              <input className={BANNER_INPUT} value={form.subtitle} onChange={(e) => set({ subtitle: e.target.value })} />
+            </BannerField>
+            <BannerField label="Subtitle in Urdu">
+              <input dir="rtl" className={BANNER_INPUT} value={form.subtitleUr} onChange={(e) => set({ subtitleUr: e.target.value })} />
+            </BannerField>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              value={form.actionType}
-              onChange={(e) =>
-                setForm({ ...form, actionType: e.target.value as AdminBanner['actionType'] })
-              }
-              className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
-            >
-              <option value="NONE">No Action</option>
-              <option value="CATEGORY">Open Category</option>
-              <option value="SHOP">Open Shop</option>
-              <option value="LISTING">Open Listing</option>
-              <option value="URL">External URL</option>
-            </select>
-            <input
-              placeholder="Target (slug / ID / URL)"
-              value={form.actionTarget}
-              onChange={(e) => setForm({ ...form, actionTarget: e.target.value })}
-              className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-            />
+          <BannerField label="Picture link (https)">
+            <input dir="ltr" className={BANNER_INPUT} value={form.imageUrl} onChange={(e) => set({ imageUrl: e.target.value })} />
+          </BannerField>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <BannerField label="Badge">
+              <input className={BANNER_INPUT} value={form.badgeText} onChange={(e) => set({ badgeText: e.target.value })} />
+            </BannerField>
+            <BannerField label="First color">
+              <input type="color" className="w-full h-10 rounded-xl border border-slate-300 p-1" value={form.colorFrom} onChange={(e) => set({ colorFrom: e.target.value })} />
+            </BannerField>
+            <BannerField label="Second color">
+              <input type="color" className="w-full h-10 rounded-xl border border-slate-300 p-1" value={form.colorTo} onChange={(e) => set({ colorTo: e.target.value })} />
+            </BannerField>
+            <BannerField label="Order (lowest first)">
+              <input type="number" min={0} className={BANNER_INPUT} value={form.sortOrder} onChange={(e) => set({ sortOrder: e.target.value })} />
+            </BannerField>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <BannerField label="When tapped">
+              <select
+                className={BANNER_INPUT}
+                value={form.actionType}
+                onChange={(e) => set({ actionType: e.target.value as AdminBanner['actionType'] })}
+              >
+                <option value="NONE">No Action</option>
+                <option value="CATEGORY">Open Category</option>
+                <option value="SHOP">Open Shop</option>
+                <option value="LISTING">Open Listing</option>
+                <option value="URL">External URL</option>
+              </select>
+            </BannerField>
+            {form.actionType !== 'NONE' && (
+              <BannerField label="Category name, ID or link">
+                <input className={BANNER_INPUT} value={form.actionTarget} onChange={(e) => set({ actionTarget: e.target.value })} />
+              </BannerField>
+            )}
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button onClick={handleCreate}>Save Banner</Button>
+            <Button variant="outline" onClick={() => setTarget(null)}>Cancel</Button>
+            <Button onClick={handleSave}>Save Banner</Button>
           </div>
         </div>
       </Modal>

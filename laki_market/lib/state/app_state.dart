@@ -479,11 +479,12 @@ class AppState extends ChangeNotifier {
       _applyRemoteSettings(settings);
     }
     if (results[1].ok && banners is Map<String, dynamic>) {
-      final parsed = (banners['banners'] as List<dynamic>? ?? const [])
+      // The admin panel holds the built-in slides too, so an empty list means
+      // that the admin wants none.
+      _banners = (banners['banners'] as List<dynamic>? ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(PromotionalBanner.fromJson)
           .toList();
-      if (parsed.isNotEmpty) _banners = parsed;
     }
     if (results[2].ok && categories is List<dynamic>) {
       changed =

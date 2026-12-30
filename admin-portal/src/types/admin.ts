@@ -338,7 +338,9 @@ export interface AdminReport {
 export interface AdminBanner {
   id: string;
   title: string;
+  titleUr: string | null;
   subtitle: string | null;
+  subtitleUr: string | null;
   badgeText: string | null;
   imageUrl: string;
   actionType: 'CATEGORY' | 'LISTING' | 'SHOP' | 'URL' | 'NONE';

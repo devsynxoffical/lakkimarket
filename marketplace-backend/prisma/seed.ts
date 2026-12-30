@@ -1,5 +1,6 @@
 import { Prisma, PrismaClient, RoleName } from '@prisma/client';
 import dotenv from 'dotenv';
+import { DEFAULT_BANNERS } from './default_banners';
 
 dotenv.config();
 
@@ -559,6 +560,7 @@ async function main() {
   await releaseIdRequestsWithoutPhotos();
   await removeSamplePhones();
   await turnOnAutoReviewOnce();
+  await addDefaultBannersOnce();
 
   console.log('Seed completed successfully.');
 }
@@ -671,6 +673,34 @@ async function turnOnAutoReviewOnce() {
         key: marker,
         value: true,
         description: 'Automatic review of ads was turned on once',
+      },
+    }),
+  ]);
+}
+
+/**
+ * Puts the app's built-in Home slides into the admin panel. Only once, so that
+ * slides an admin deletes or changes stay that way.
+ */
+async function addDefaultBannersOnce() {
+  const marker = 'default_banners_added';
+  if (await prisma.appSetting.findUnique({ where: { key: marker } })) return;
+  const host =
+    process.env.RAILWAY_PUBLIC_DOMAIN?.trim() ||
+    'backend-production-0ef3ea89.up.railway.app';
+  await prisma.$transaction([
+    prisma.promotionalBanner.createMany({
+      data: DEFAULT_BANNERS.map(({ image, ...banner }, index) => ({
+        ...banner,
+        imageUrl: `https://${host}/static/banners/${image}`,
+        sortOrder: index,
+      })),
+    }),
+    prisma.appSetting.create({
+      data: {
+        key: marker,
+        value: true,
+        description: 'The built-in Home slides were added once',
       },
     }),
   ]);
