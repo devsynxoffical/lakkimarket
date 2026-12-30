@@ -451,7 +451,9 @@ export class AdminService {
 
   async listListings(query: AdminListingsQuery) {
     const where: Prisma.ListingWhereInput = {
-      deletedAt: null,
+      ...(query.deleted === 'include'
+        ? {}
+        : { deletedAt: query.deleted === 'only' ? { not: null } : null }),
       ...(query.status === ListingStatus.DEACTIVATED
         ? // An expired ad is deactivated too.
           {
@@ -495,8 +497,26 @@ export class AdminService {
       this.prisma.listing.count({ where }),
     ]);
 
+    // When each ad got its current status, such as when it was sold.
+    const changes = query.sellerId
+      ? await this.prisma.moderationHistory.findMany({
+          where: { targetType: 'LISTING', targetId: { in: items.map((l) => l.id) } },
+          orderBy: { createdAt: 'desc' },
+          select: { targetId: true, newStatus: true, createdAt: true },
+        })
+      : [];
+
     return {
-      items: items.map((l) => ({ ...l, price: Number(l.price) })),
+      items: items.map((l) => ({
+        ...l,
+        price: Number(l.price),
+        statusChangedAt:
+          l.deletedAt ??
+          (l.status === ListingStatus.EXPIRED
+            ? l.expiresAt
+            : (changes.find((c) => c.targetId === l.id && c.newStatus === l.status)
+                ?.createdAt ?? null)),
+      })),
       pagination: {
         page: query.page,
         limit: query.limit,
@@ -535,9 +555,8 @@ export class AdminService {
         },
       },
     });
-    if (!listing || listing.deletedAt !== null) {
-      throw new AppError(404, 'Listing not found');
-    }
+    // A deleted ad can still be looked at from its seller's profile.
+    if (!listing) throw new AppError(404, 'Listing not found');
 
     const moderationHistory = await this.prisma.moderationHistory.findMany({
       where: { targetType: 'LISTING', targetId: listingId },
@@ -976,18 +995,76 @@ export class AdminService {
       where: { id: userId },
       include: {
         roles: { include: { role: { select: { name: true } } } },
-        shop: true,
+        shop: {
+          select: {
+            id: true,
+            name: true,
+            approvalStatus: true,
+            subscriptionStatus: true,
+          },
+        },
+        addresses: { include: { location: true }, orderBy: { isDefault: 'desc' } },
+        payments: {
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          select: {
+            id: true,
+            purpose: true,
+            amount: true,
+            status: true,
+            referenceCode: true,
+            createdAt: true,
+          },
+        },
         _count: {
           select: {
             listings: true,
             payments: true,
             reviewsReceived: true,
             referralsSent: true,
+            userReportsReceived: true,
           },
         },
       },
     });
     if (!user) throw new AppError(404, 'User not found');
+
+    const [byStatus, deletedAds, contacts, rating, accountHistory] =
+      await Promise.all([
+        this.prisma.listing.groupBy({
+          by: ['status'],
+          where: { sellerId: userId, deletedAt: null },
+          _count: { _all: true },
+        }),
+        this.prisma.listing.count({
+          where: { sellerId: userId, deletedAt: { not: null } },
+        }),
+        this.prisma.listing.findMany({
+          where: { sellerId: userId },
+          orderBy: { createdAt: 'desc' },
+          select: { contactPhone: true, whatsappPhone: true },
+        }),
+        this.prisma.review.aggregate({
+          where: { revieweeId: userId },
+          _avg: { rating: true },
+        }),
+        this.prisma.adminLog.findMany({
+          where: { targetType: 'USER', targetId: userId },
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+          select: {
+            id: true,
+            action: true,
+            metadata: true,
+            createdAt: true,
+            admin: { select: { name: true } },
+          },
+        }),
+      ]);
+    const countOf = (...statuses: ListingStatus[]) =>
+      byStatus
+        .filter((g) => statuses.includes(g.status))
+        .reduce((sum, g) => sum + g._count._all, 0);
 
     return {
       id: user.id,
@@ -1005,8 +1082,38 @@ export class AdminService {
       freeAdsUsed: user.freeAdsUsed,
       freeAdsBonus: user.freeAdsBonus,
       roles: user.roles.map((r) => r.role.name),
+      isProtected: this.isProtectedSuperAdmin(user),
       shop: user.shop,
       counts: user._count,
+      ads: {
+        posted: user._count.listings,
+        live: countOf(ListingStatus.APPROVED),
+        pending: countOf(ListingStatus.PENDING, ListingStatus.PENDING_PAYMENT),
+        sold: countOf(ListingStatus.SOLD),
+        // An expired ad is deactivated too.
+        deactivated: countOf(ListingStatus.DEACTIVATED, ListingStatus.EXPIRED),
+        paused: countOf(ListingStatus.PAUSED),
+        rejected: countOf(ListingStatus.REJECTED),
+        deleted: deletedAds,
+      },
+      // Many users give a number only in their ads.
+      adPhones: [
+        ...new Set(contacts.flatMap((c) => [c.contactPhone, c.whatsappPhone])),
+      ].filter((p): p is string => Boolean(p)),
+      addresses: user.addresses.map((a) =>
+        [a.street, a.location?.area, a.location?.district, a.location?.province]
+          .filter(Boolean)
+          .join(', '),
+      ).filter(Boolean),
+      rating: rating._avg.rating,
+      payments: user.payments.map((p) => ({ ...p, amount: Number(p.amount) })),
+      accountHistory: accountHistory.map((h) => ({
+        id: h.id,
+        action: h.action,
+        metadata: h.metadata,
+        createdAt: h.createdAt,
+        adminName: h.admin.name,
+      })),
       createdAt: user.createdAt.toISOString(),
       deletedAt: user.deletedAt ? user.deletedAt.toISOString() : null,
     };

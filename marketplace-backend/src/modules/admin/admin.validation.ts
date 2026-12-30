@@ -30,6 +30,8 @@ export const adminListingsQuerySchema = adminPaginationQuerySchema.extend({
   sellerId: z.string().uuid().optional(),
   shopId: z.string().uuid().optional(),
   isFeatured: booleanQuerySchema.optional(),
+  /** Deleted ads are left out unless asked for. */
+  deleted: z.enum(['include', 'only']).optional(),
   q: z.string().trim().max(100).optional(),
 });
 

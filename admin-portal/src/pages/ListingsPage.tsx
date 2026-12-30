@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BadgeCheck,
   Ban,
@@ -28,6 +28,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import type { AdminListing, AdminListingDetail } from '../types/admin';
 import { Button, Card, Modal, PageShell, StatusBadge } from '../components/ui';
+import { formatDateTime } from '../lib/dates';
 
 const STATUS_TABS = [
   { status: '', label: 'All Ads' },
@@ -39,33 +40,53 @@ const STATUS_TABS = [
   { status: 'DEACTIVATED', label: 'Deactivated' },
   { status: 'PENDING_PAYMENT', label: 'Pending Payment' },
 ];
+/** Only on a seller's profile, which shows everything they ever posted. */
+const DELETED_TAB = { status: 'DELETED', label: 'Deleted' };
 
 /** What an admin can still do with an ad; the server has the same rules. */
 function actionsFor(ad: AdminListing) {
   // Rejections by the automatic check have a note and can be corrected.
   const isFinal =
-    ad.status === 'SOLD' || (ad.status === 'REJECTED' && !ad.autoReviewNote);
+    Boolean(ad.deletedAt) ||
+    ad.status === 'SOLD' ||
+    (ad.status === 'REJECTED' && !ad.autoReviewNote);
   const pausedBySeller =
     ad.status === 'PAUSED' && !ad.pausedByAdmin && Boolean(ad.pausedFrom);
   return {
     isFinal,
     pausedBySeller,
     approve:
-      ad.status === 'PENDING' ||
-      (ad.status === 'REJECTED' && !isFinal) ||
-      (ad.status === 'PAUSED' && !pausedBySeller),
+      !isFinal &&
+      (ad.status === 'PENDING' ||
+        ad.status === 'REJECTED' ||
+        (ad.status === 'PAUSED' && !pausedBySeller)),
     reject: !isFinal,
-    pause: ad.status === 'APPROVED',
-    feature: ad.status === 'APPROVED',
+    pause: !isFinal && ad.status === 'APPROVED',
+    feature: !isFinal && ad.status === 'APPROVED',
     edit: !isFinal,
+    remove: !ad.deletedAt,
   };
 }
 
 /** An expired ad is a deactivated one; its note says that it expired. */
 const shownStatus = (ad: AdminListing) =>
-  ad.status === 'EXPIRED' ? 'DEACTIVATED' : ad.status;
+  ad.deletedAt
+    ? 'DELETED'
+    : ad.status === 'EXPIRED'
+      ? 'DEACTIVATED'
+      : ad.status;
+
+const STATUS_DATE_LABELS: Record<string, string> = {
+  APPROVED: 'Live since',
+  SOLD: 'Sold on',
+  DEACTIVATED: 'Deactivated on',
+  PAUSED: 'Paused on',
+  REJECTED: 'Rejected on',
+  DELETED: 'Deleted on',
+};
 
 function statusNote(ad: AdminListing): string | null {
+  if (ad.deletedAt) return null;
   if (ad.status === 'EXPIRED') return 'Reason: Expired';
   if (ad.status === 'DEACTIVATED') {
     return `Deactivated by the seller. Reason: ${ad.deactivationReason ?? 'Not given'}`;
@@ -80,12 +101,27 @@ function statusNote(ad: AdminListing): string | null {
   return null;
 }
 
+function AdDate({ label, value }: { label: string; value?: string | null }) {
+  if (!value) return null;
+  return (
+    <p>
+      <span className="text-slate-400">{label}</span>{' '}
+      <span data-no-translate="true" dir="ltr" className="inline-block font-semibold">
+        {formatDateTime(value)}
+      </span>
+    </p>
+  );
+}
+
 export function ListingsPage({
   shopId,
+  sellerId,
   header,
 }: {
   /** Shows only the ads of this shop. */
   shopId?: string;
+  /** Shows everything this user posted, with the dates. */
+  sellerId?: string;
   header?: React.ReactNode;
 }) {
   const { hasRole } = useAuth();
@@ -94,6 +130,8 @@ export function ListingsPage({
   const [status, setStatus] = useState('');
   const [visibility, setVisibility] = useState('');
   const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
   const [selected, setSelected] = useState<string[]>([]);
 
   const [rejectTarget, setRejectTarget] = useState<{ ids: string[]; title: string } | null>(null);
@@ -111,12 +149,18 @@ export function ListingsPage({
   const { loading, reload: load } = useLiveData(
     () => adminApi.listListings({
         shopId,
-        status,
+        sellerId,
+        status: status === 'DELETED' ? '' : status,
+        deleted:
+          status === 'DELETED' ? 'only' : sellerId && !status ? 'include' : undefined,
         visibility,
         q: search,
+        page,
         limit: shopId ? 100 : 50,
       }),
-    ({ items: next }) => {
+    ({ items: next, pagination }) => {
+      setPages(pagination.totalPages);
+      if (page > pagination.totalPages) setPage(pagination.totalPages);
       setItems(next);
       setSelected((prev) => prev.filter((id) => next.some((l) => l.id === id)));
       setDetail((prev) => {
@@ -127,9 +171,11 @@ export function ListingsPage({
           : prev;
       });
     },
-    [shopId, status, visibility, search],
+    [shopId, sellerId, status, visibility, search, page],
     'Failed to load listings',
   );
+
+  useEffect(() => setPage(1), [shopId, sellerId, status, visibility, search]);
 
   const openFullDetail = async (listing: AdminListing) => {
     setActiveImgIdx(0);
@@ -261,11 +307,19 @@ export function ListingsPage({
 
   return (
     <PageShell
-      title={shopId ? 'Shop Details' : 'Listings & Ad Moderation'}
+      title={
+        shopId
+          ? 'Shop Details'
+          : sellerId
+            ? 'User Profile'
+            : 'Listings & Ad Moderation'
+      }
       subtitle={
         shopId
           ? 'The shop and all its ads.'
-          : 'View listing photos, inspect complete user-style ad details, and moderate every marketplace or shop ad.'
+          : sellerId
+            ? 'The account and every ad it has posted.'
+            : 'View listing photos, inspect complete user-style ad details, and moderate every marketplace or shop ad.'
       }
       actions={
         selected.length > 0 && (
@@ -284,7 +338,7 @@ export function ListingsPage({
       {header}
 
       <div className="flex flex-wrap items-center gap-2">
-        {STATUS_TABS.map((tab) => (
+        {(sellerId ? [...STATUS_TABS, DELETED_TAB] : STATUS_TABS).map((tab) => (
           <button
             key={tab.status}
             type="button"
@@ -332,16 +386,23 @@ export function ListingsPage({
                 <th className="p-4 w-10">
                   <input
                     type="checkbox"
-                    checked={items.length > 0 && selected.length === items.length}
+                    checked={
+                      selected.length > 0 &&
+                      selected.length === items.filter((i) => !i.deletedAt).length
+                    }
                     onChange={(e) =>
-                      setSelected(e.target.checked ? items.map((i) => i.id) : [])
+                      setSelected(
+                        e.target.checked
+                          ? items.filter((i) => !i.deletedAt).map((i) => i.id)
+                          : [],
+                      )
                     }
                   />
                 </th>
                 <th className="p-4">Photo & Listing</th>
-                <th className="p-4">Seller</th>
+                <th className="p-4">{sellerId ? 'Dates' : 'Seller'}</th>
                 <th className="p-4">Price (PKR)</th>
-                <th className="p-4">Visibility</th>
+                {!sellerId && <th className="p-4">Visibility</th>}
                 <th className="p-4">Status</th>
                 <th className="p-4 text-right">Actions</th>
               </tr>
@@ -370,10 +431,11 @@ export function ListingsPage({
                         <input
                           type="checkbox"
                           checked={selected.includes(item.id)}
+                          disabled={Boolean(item.deletedAt)}
                           onChange={() => toggleSelect(item.id)}
                         />
                       </td>
-                      <td className="p-4 max-w-sm">
+                      <td className={`p-4 max-w-sm ${sellerId ? 'min-w-[230px]' : ''}`}>
                         <div className="flex items-center gap-3">
                           <button
                             type="button"
@@ -403,7 +465,9 @@ export function ListingsPage({
                             <button
                               type="button"
                               onClick={() => void openFullDetail(item)}
-                              className="text-start font-bold text-[#14181c] hover:text-[#176b45] transition-colors line-clamp-1 cursor-pointer"
+                              className={`text-start font-bold text-[#14181c] hover:text-[#176b45] transition-colors cursor-pointer ${
+                                sellerId ? 'line-clamp-2' : 'line-clamp-1'
+                              }`}
                             >
                               {item.title}
                             </button>
@@ -425,18 +489,40 @@ export function ListingsPage({
                           </div>
                         </div>
                       </td>
-                      <td className="p-4" data-no-translate="true">
-                        <p className="font-semibold text-slate-800">{item.seller?.name}</p>
-                        <p className="text-xs text-slate-500">{item.seller?.email}</p>
-                      </td>
+                      {sellerId ? (
+                        <td className="p-4 text-xs text-slate-600 whitespace-nowrap">
+                          <AdDate label="Posted on" value={item.createdAt} />
+                          {STATUS_DATE_LABELS[shownStatus(item)] && (
+                            <AdDate
+                              label={STATUS_DATE_LABELS[shownStatus(item)]}
+                              value={item.statusChangedAt}
+                            />
+                          )}
+                          {item.status === 'APPROVED' && !item.deletedAt && (
+                            <AdDate label="Expires on" value={item.expiresAt} />
+                          )}
+                        </td>
+                      ) : (
+                        <td className="p-4" data-no-translate="true">
+                          <p className="font-semibold text-slate-800">{item.seller?.name}</p>
+                          <p className="text-xs text-slate-500">{item.seller?.email}</p>
+                        </td>
+                      )}
                       <td className="p-4 font-bold text-[#176b45] whitespace-nowrap">
                         PKR {item.price.toLocaleString('en-US')}
                       </td>
-                      <td className="p-4">
-                        <StatusBadge status={item.visibility} />
-                      </td>
+                      {!sellerId && (
+                        <td className="p-4">
+                          <StatusBadge status={item.visibility} />
+                        </td>
+                      )}
                       <td className="p-4">
                         <StatusBadge status={shownStatus(item)} />
+                        {sellerId && item.visibility === 'SHOP_ONLY' && (
+                          <div className="mt-1">
+                            <StatusBadge status={item.visibility} />
+                          </div>
+                        )}
                       </td>
                       <td className="p-4">
                         <div className="flex items-center justify-end gap-1">
@@ -502,13 +588,15 @@ export function ListingsPage({
                               <Edit3 className="w-4 h-4" />
                             </button>
                           )}
-                          <button
-                            onClick={() => handleDelete(item.id)}
-                            title="Delete"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-[#c81010] hover:bg-red-50 cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {can.remove && (
+                            <button
+                              onClick={() => handleDelete(item.id)}
+                              title="Delete"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-[#c81010] hover:bg-red-50 cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -518,6 +606,29 @@ export function ListingsPage({
             </tbody>
           </table>
         </div>
+        {pages > 1 && (
+          <div className="flex items-center justify-end gap-3 p-3 border-t border-slate-200 text-xs font-semibold text-slate-600">
+            <span data-no-translate="true">
+              {page} / {pages}
+            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
+              Previous
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={page >= pages}
+              onClick={() => setPage(page + 1)}
+            >
+              Next
+            </Button>
+          </div>
+        )}
       </Card>
 
       {/* Complete User-Style Listing Detail Preview Modal */}
@@ -684,7 +795,7 @@ export function ListingsPage({
                   <div className="flex items-center gap-2 text-slate-600">
                     <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
                     <span>
-                      Posted {new Date(detail.createdAt).toLocaleDateString()} •{' '}
+                      Posted {formatDateTime(detail.createdAt)} •{' '}
                       {detail.viewsCount} views
                     </span>
                   </div>
@@ -827,7 +938,7 @@ export function ListingsPage({
                             {m.reason ? ` (${m.reason})` : ''}
                           </span>
                           <span className="text-slate-400">
-                            {new Date(m.createdAt).toLocaleDateString()}
+                            {formatDateTime(m.createdAt)}
                           </span>
                         </div>
                       ))}
@@ -839,7 +950,9 @@ export function ListingsPage({
             {/* Direct Admin Control Footer */}
             {detailCan.isFinal && (
               <p className="text-xs font-semibold text-slate-500">
-                {detail.status === 'SOLD'
+                {detail.deletedAt
+                  ? 'This ad was deleted.'
+                  : detail.status === 'SOLD'
                   ? 'This ad is sold. Its status cannot be changed.'
                   : 'This ad was rejected. The seller has to publish a new ad.'}
               </p>
@@ -886,10 +999,12 @@ export function ListingsPage({
                     Block or Delete Seller
                   </Button>
                 )}
-                <Button variant="ghost" onClick={() => handleDelete(detail.id)}>
-                  <Trash2 className="w-4 h-4 text-[#c81010]" />
-                  Delete Ad
-                </Button>
+                {detailCan.remove && (
+                  <Button variant="ghost" onClick={() => handleDelete(detail.id)}>
+                    <Trash2 className="w-4 h-4 text-[#c81010]" />
+                    Delete Ad
+                  </Button>
+                )}
               </div>
             </div>
           </div>

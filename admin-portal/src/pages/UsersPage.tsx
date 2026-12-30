@@ -13,6 +13,7 @@ import {
   Trash2,
   UserPlus,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { adminApi } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
@@ -281,7 +282,12 @@ export function UsersPage() {
                   <tr key={u.id} className="hover:bg-slate-50/80">
                     <td className="p-4" data-no-translate="true">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-[#14181c]">{u.name}</span>
+                        <Link
+                          to={`/users/${u.id}`}
+                          className="font-bold text-[#14181c] hover:text-[#176b45]"
+                        >
+                          {u.name}
+                        </Link>
                         {u.isVerified && (
                           <BadgeCheck className="w-4 h-4 text-blue-600 shrink-0" />
                         )}
@@ -318,6 +324,14 @@ export function UsersPage() {
                     </td>
                     <td className="p-4">
                       <div className="flex items-center justify-end gap-1.5">
+                        <Link
+                          to={`/users/${u.id}`}
+                          title="View Profile & Ads"
+                          aria-label="View Profile & Ads"
+                          className="p-1.5 rounded-lg text-[#176b45] hover:bg-emerald-50"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </Link>
                         {u.isProtected ? (
                           <span
                             title={

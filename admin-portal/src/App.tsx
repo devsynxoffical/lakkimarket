@@ -9,6 +9,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { ListingsPage } from './pages/ListingsPage';
 import { ShopDetailPage } from './pages/ShopDetailPage';
 import { ShopsPage } from './pages/ShopsPage';
+import { UserDetailPage } from './pages/UserDetailPage';
 import { UsersPage } from './pages/UsersPage';
 import { PaymentsPage } from './pages/PaymentsPage';
 import { VerificationsPage } from './pages/VerificationsPage';
@@ -57,6 +58,7 @@ function ProtectedRoutes() {
         <Route path="/shops" element={<ShopsPage />} />
         <Route path="/shops/:id" element={<ShopDetailPage />} />
         <Route path="/users" element={<UsersPage />} />
+        <Route path="/users/:id" element={<UserDetailPage />} />
         <Route path="/payments" element={<PaymentsPage />} />
         <Route path="/verifications" element={<VerificationsPage />} />
         <Route path="/packages" element={<PackagesPage />} />

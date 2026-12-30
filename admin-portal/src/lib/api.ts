@@ -14,6 +14,7 @@ import type {
   AdminReview,
   AdminShop,
   AdminUser,
+  AdminUserDetail,
   AdminVerificationItem,
   AppSettingRow,
   DashboardStats,
@@ -100,6 +101,8 @@ export const adminApi = {
       status?: string;
       visibility?: string;
       shopId?: string;
+      sellerId?: string;
+      deleted?: 'include' | 'only';
       q?: string;
     } = {},
   ) {
@@ -155,6 +158,10 @@ export const adminApi = {
   },
 
   // Users
+  async getUser(id: string) {
+    return request<AdminUserDetail>('GET', `/api/v1/admin/users/${id}`);
+  },
+
   async listUsers(
     params: { page?: number; limit?: number; status?: string; q?: string } = {},
   ) {

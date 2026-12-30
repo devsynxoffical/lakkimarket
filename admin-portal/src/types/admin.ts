@@ -107,6 +107,54 @@ export interface AdminUser {
   createdAt: string;
 }
 
+export interface AdminUserDetail extends AdminUser {
+  avatarUrl: string | null;
+  emailVerified: boolean;
+  verificationRejectionReason: string | null;
+  referralCode: string | null;
+  deletedAt: string | null;
+  shop: {
+    id: string;
+    name: string;
+    approvalStatus: ShopApprovalStatus;
+    subscriptionStatus: ShopSubscriptionStatus;
+  } | null;
+  counts: {
+    payments: number;
+    reviewsReceived: number;
+    referralsSent: number;
+    userReportsReceived: number;
+  };
+  ads: {
+    posted: number;
+    live: number;
+    pending: number;
+    sold: number;
+    deactivated: number;
+    paused: number;
+    rejected: number;
+    deleted: number;
+  };
+  adPhones: string[];
+  addresses: string[];
+  rating: number | null;
+  payments: Array<{
+    id: string;
+    purpose: PaymentPurpose;
+    amount: number;
+    status: PaymentStatus;
+    referenceCode: string | null;
+    createdAt: string;
+  }>;
+  accountHistory: Array<{
+    id: string;
+    action: string;
+    metadata: Record<string, unknown> | null;
+    createdAt: string;
+    adminName: string;
+  }>;
+}
+
 export interface AdminListingImage {
   id: string;
   url: string;
@@ -139,6 +187,9 @@ export interface AdminListing {
   pausedByAdmin?: boolean;
   deactivationReason?: string | null;
   expiresAt: string | null;
+  deletedAt?: string | null;
+  /** When it got its current status. Known on a seller's profile. */
+  statusChangedAt?: string | null;
   createdAt: string;
   images?: AdminListingImage[];
   seller: {
