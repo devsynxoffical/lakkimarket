@@ -66,7 +66,8 @@ class ApiClient {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       }
       if (body != null) {
-        req.write(jsonEncode(body));
+        // `write` fails on Urdu, so send the text as UTF-8 bytes.
+        req.add(utf8.encode(jsonEncode(body)));
       }
       final resp = await req.close();
       final raw = await resp.transform(utf8.decoder).join();
@@ -146,10 +147,13 @@ class ApiClient {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       }
 
+      // `req.write` fails on Urdu, so send the text as UTF-8 bytes.
+      void write(String text) => req.add(utf8.encode(text));
+
       if (fields != null) {
         for (final entry in fields.entries) {
-          req.write('--$boundary\r\n');
-          req.write(
+          write('--$boundary\r\n');
+          write(
             'Content-Disposition: form-data; name="${entry.key}"\r\n\r\n${entry.value}\r\n',
           );
         }
@@ -160,15 +164,15 @@ class ApiClient {
         if (!await file.exists()) continue;
         final filename = file.uri.pathSegments.last;
         final bytes = await file.readAsBytes();
-        req.write('--$boundary\r\n');
-        req.write(
+        write('--$boundary\r\n');
+        write(
           'Content-Disposition: form-data; name="$fieldName"; filename="$filename"\r\n',
         );
-        req.write('Content-Type: ${_contentTypeFor(filename)}\r\n\r\n');
+        write('Content-Type: ${_contentTypeFor(filename)}\r\n\r\n');
         req.add(bytes);
-        req.write('\r\n');
+        write('\r\n');
       }
-      req.write('--$boundary--\r\n');
+      write('--$boundary--\r\n');
 
       final resp = await req.close();
       final raw = await resp.transform(utf8.decoder).join();

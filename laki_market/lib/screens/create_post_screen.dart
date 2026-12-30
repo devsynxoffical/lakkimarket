@@ -1058,6 +1058,11 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     ];
   }
 
+  /// True when most letters in [text] are Urdu, whatever the app language is.
+  static bool _isUrduText(String text) =>
+      RegExp(r'[\u0600-\u06FF]').allMatches(text).length >
+      RegExp('[A-Za-z]').allMatches(text).length;
+
   String _titleFromDescription(String description) {
     final cleaned = description.trim();
     if (cleaned.isEmpty) return '';
@@ -1086,9 +1091,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
   Future<void> _publishBuySell() async {
     final l10n = AppLocalizations.of(context);
-    final isUr = AppScope.of(context).isUrdu;
     final rawTitle = _titleController.text.trim();
     final rawDesc = _descriptionController.text.trim();
+    final isUr = AppScope.of(context).isUrdu || _isUrduText('$rawTitle $rawDesc');
     final effectiveTitle =
         rawTitle.isNotEmpty ? rawTitle : _titleFromDescription(rawDesc);
     final urTitle = isUr ? effectiveTitle : _titleUrController.text.trim();
@@ -1131,6 +1136,13 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         'desc',
         _descKey,
         'Please enter a description or product title.',
+      );
+    } else if (effectiveTitle.length < 3 ||
+        (rawDesc.isNotEmpty && rawDesc.length < 5)) {
+      markMissing(
+        'desc',
+        _descKey,
+        'Please write a little more in the description or title.',
       );
     }
 
@@ -2493,11 +2505,13 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                     children: [
                       Directionality(
                         textDirection:
-                            isUr ? TextDirection.rtl : TextDirection.ltr,
+                            isUr || _isUrduText(_descriptionController.text)
+                                ? TextDirection.rtl
+                                : TextDirection.ltr,
                         child: TextField(
                           key: _descKey,
                           controller: _descriptionController,
-                          textAlign: isUr ? TextAlign.right : TextAlign.left,
+                          textAlign: TextAlign.start,
                           minLines: 4,
                           maxLines: 6,
                           onChanged: (_) => setState(() {

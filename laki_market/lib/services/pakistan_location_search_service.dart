@@ -162,13 +162,13 @@ class PakistanLocationSearchService {
               !query.toLowerCase().contains(districtHint.toLowerCase()))
           ? '$query, $districtHint'
           : query;
-      req.write(jsonEncode({
+      req.add(utf8.encode(jsonEncode({
         'input': input,
         'includedRegionCodes': ['pk'],
         'includedPrimaryTypes': [primaryType],
         if (sessionToken != null && sessionToken.isNotEmpty)
           'sessionToken': sessionToken,
-      }));
+      })));
       final resp = await req.close();
       if (resp.statusCode < 200 || resp.statusCode >= 300) return const [];
       final raw = await resp.transform(utf8.decoder).join();
