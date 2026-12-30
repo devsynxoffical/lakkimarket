@@ -956,9 +956,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 if (_searchQuery.trim().isEmpty)
                   SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
                     child: SizedBox(
-                      height: 92,
+                      height: 80,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         itemCount:
@@ -1078,7 +1078,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 if (_searchQuery.trim().isEmpty && _selectedCategory != 'All')
                   SliverToBoxAdapter(
                     child: SizedBox(
-                      height: 42,
+                      height: 36,
                       child: ListView(
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1096,6 +1096,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 selected: _subcategory == sub,
                                 showCheckmark: false,
                                 visualDensity: VisualDensity.compact,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
                                 selectedColor: AppColors.primaryGreen,
                                 labelStyle: TextStyle(
                                   fontSize: 12,

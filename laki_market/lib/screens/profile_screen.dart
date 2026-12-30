@@ -42,16 +42,20 @@ class ProfileScreen extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
               children: [
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 14,
+                  ),
                   decoration: BoxDecoration(
                     color: Theme.of(context).cardColor,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: Theme.of(context).dividerColor),
                   ),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       CircleAvatar(
-                        radius: 28,
+                        radius: 26,
                         backgroundColor:
                             AppColors.primaryGreen.withValues(alpha: 0.14),
                         backgroundImage: (!kIsWeb &&
@@ -63,20 +67,21 @@ class ProfileScreen extends StatelessWidget {
                                 state.userPhotoPath!.isEmpty)
                             ? Text(
                                 state.userName.isNotEmpty
-                                    ? state.userName[0]
+                                    ? state.userName[0].toUpperCase()
                                     : 'U',
                                 style: const TextStyle(
-                                  fontSize: 22,
+                                  fontSize: 20,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.primaryGreen,
                                 ),
                               )
                             : null,
                       ),
-                      const SizedBox(width: 14),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Row(
                               children: [
@@ -88,7 +93,7 @@ class ProfileScreen extends StatelessWidget {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 17,
+                                      fontSize: 16.5,
                                       fontWeight: FontWeight.w700,
                                       color: onSurface,
                                     ),
@@ -99,19 +104,21 @@ class ProfileScreen extends StatelessWidget {
                                   const SizedBox(width: 5),
                                   const Icon(
                                     Icons.verified,
-                                    size: 18,
+                                    size: 17,
                                     color: Color(0xFF1D9BF0),
                                   ),
                                 ],
                               ],
                             ),
-                            const SizedBox(height: 2),
+                            const SizedBox(height: 3),
                             Text(
                               state.isLoggedIn
                                   ? (state.userPhone.isNotEmpty
                                       ? state.userPhone
                                       : state.userEmail)
                                   : l10n.t('sign_in_prompt'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 12.5,
                                 color: onSurfaceVariant,
@@ -120,7 +127,10 @@ class ProfileScreen extends StatelessWidget {
                             if (state.isLoggedIn) ...[
                               const SizedBox(height: 2),
                               Text(
-                                'User ID: ${state.numericUserId}',
+                                'ID: ${state.numericUserId}'
+                                '${(state.showEmail && state.showPersonalInfo && state.userEmail.isNotEmpty && state.userPhone.isNotEmpty) ? '  •  ${state.userEmail}' : ''}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w600,
@@ -128,29 +138,10 @@ class ProfileScreen extends StatelessWidget {
                                 ),
                               ),
                             ],
-                            if (state.isLoggedIn &&
-                                state.showEmail &&
-                                state.showPersonalInfo)
-                              Text(
-                                state.userEmail,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: onSurfaceVariant,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              )
-                            else if (state.isLoggedIn)
-                              Text(
-                                'Email hidden by privacy settings',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: onSurfaceVariant,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
                           ],
                         ),
                       ),
+                      const SizedBox(width: 10),
                       InkWell(
                         onTap: () => _push(
                           context,
@@ -161,8 +152,8 @@ class ProfileScreen extends StatelessWidget {
                         borderRadius: BorderRadius.circular(10),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 8,
+                            horizontal: 12,
+                            vertical: 7,
                           ),
                           decoration: BoxDecoration(
                             color:
@@ -174,7 +165,7 @@ class ProfileScreen extends StatelessWidget {
                                 ? l10n.t('edit')
                                 : l10n.t('sign_in'),
                             style: const TextStyle(
-                              fontSize: 13,
+                              fontSize: 12.5,
                               fontWeight: FontWeight.w700,
                               color: AppColors.primaryGreen,
                             ),
