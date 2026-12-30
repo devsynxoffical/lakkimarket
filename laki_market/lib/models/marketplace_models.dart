@@ -126,6 +126,13 @@ class ListingItem {
   bool get isDeactivated =>
       status == PostStatus.deactivated || status == PostStatus.expired;
 
+  /// What the button that puts the ad back on sale says.
+  String get resumeLabel => switch (status) {
+        PostStatus.expired => 'Renew',
+        PostStatus.deactivated => 'Republish',
+        _ => 'Resume',
+      };
+
   bool get canDeactivate =>
       status == PostStatus.active ||
       status == PostStatus.pendingApproval ||

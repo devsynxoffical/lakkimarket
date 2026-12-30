@@ -486,7 +486,7 @@ class _MyPostCard extends StatelessWidget {
               const SizedBox(height: 10),
               Text(
                 'Reason: ${item.status == PostStatus.expired ? 'Expired' : item.deactivationReason ?? 'Not given'}\n'
-                'Buyers cannot see this ad. You can activate it again.',
+                'Buyers cannot see this ad. You can ${item.status == PostStatus.expired ? 'renew it' : 'republish it'}.',
                 style: TextStyle(
                   fontSize: 12,
                   height: 1.4,
@@ -559,9 +559,7 @@ class _MyPostCard extends StatelessWidget {
                         onPressed: () =>
                             runAdAction(context, AdAction.resume, item),
                         icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                        label: Text(
-                          item.isDeactivated ? 'Activate Again' : 'Resume',
-                        ),
+                        label: Text(item.resumeLabel),
                         style: ElevatedButton.styleFrom(
                           minimumSize: const Size.fromHeight(40),
                         ),
@@ -625,9 +623,7 @@ class _MyPostMoreMenu extends StatelessWidget {
                   color: AppColors.primaryGreen,
                 ),
                 const SizedBox(width: 10),
-                Text(
-                  item.isDeactivated ? 'Activate Again' : 'Resume',
-                ),
+                Text(item.resumeLabel),
               ],
             ),
           ),

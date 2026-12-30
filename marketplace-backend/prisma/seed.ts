@@ -367,57 +367,33 @@ async function main() {
   }
 
   // 4. Packages & Default App Settings
-  await prisma.package.upsert({
-    where: { name: 'Standard Listing' },
-    update: {},
-    create: {
-      name: 'Standard Listing',
-      description: 'Single listing for 30 days',
-      price: '50.00',
-      durationDays: 30,
-      maxListings: 1,
-      isFeatured: false,
-    },
-  });
-
-  await prisma.package.upsert({
-    where: { name: '7 Days Featured' },
-    update: { price: '70.00', durationDays: 7, isFeatured: true, isActive: true },
-    create: {
-      name: '7 Days Featured',
-      description: 'Featured listing badge for 7 days',
-      price: '70.00',
-      durationDays: 7,
-      maxListings: 1,
-      isFeatured: true,
-    },
-  });
-
-  await prisma.package.upsert({
-    where: { name: '15 Days Featured' },
-    update: { price: '150.00', durationDays: 15, isFeatured: true, isActive: true },
-    create: {
-      name: '15 Days Featured',
-      description: 'Featured listing badge for 15 days',
-      price: '150.00',
-      durationDays: 15,
-      maxListings: 1,
-      isFeatured: true,
-    },
-  });
-
-  await prisma.package.upsert({
-    where: { name: '30 Days Featured' },
-    update: { price: '300.00', durationDays: 30, isFeatured: true, isActive: true },
-    create: {
-      name: '30 Days Featured',
-      description: 'Featured listing badge for 30 days',
-      price: '300.00',
-      durationDays: 30,
-      maxListings: 1,
-      isFeatured: true,
-    },
-  });
+  // This runs on every start, so it must not undo what an admin changed.
+  if ((await prisma.package.count()) === 0) {
+    await prisma.package.createMany({
+      data: [
+        {
+          name: 'Standard Listing',
+          description: 'Single listing for 30 days',
+          price: '50.00',
+          durationDays: 30,
+          maxListings: 1,
+          isFeatured: false,
+        },
+        ...[
+          { days: 7, price: '70.00' },
+          { days: 15, price: '150.00' },
+          { days: 30, price: '300.00' },
+        ].map(({ days, price }) => ({
+          name: `${days} Days Featured`,
+          description: `Featured listing badge for ${days} days`,
+          price,
+          durationDays: days,
+          maxListings: 1,
+          isFeatured: true,
+        })),
+      ],
+    });
+  }
 
   await prisma.appSetting.upsert({
     where: { key: 'listing_moderation' },

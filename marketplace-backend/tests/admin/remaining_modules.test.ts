@@ -255,6 +255,22 @@ function createRemainingModulesMockPrisma() {
         Object.assign(l, data, { updatedAt: new Date() });
         return l;
       },
+      updateMany: async ({
+        where,
+        data,
+      }: {
+        where: { id: string; expiresAt: { lt: Date } };
+        data: { expiresAt: Date };
+      }) => {
+        const hits = (listings as { id: string; expiresAt?: Date | null }[]).filter(
+          (l) =>
+            l.id === where.id &&
+            l.expiresAt != null &&
+            l.expiresAt < where.expiresAt.lt,
+        );
+        for (const l of hits) Object.assign(l, data);
+        return { count: hits.length };
+      },
     },
     payment: {
       findFirst: async ({
@@ -622,6 +638,8 @@ test('Remaining modules: Packages, Payments, Reviews, App Settings & Admin Moder
     });
     assert.equal(webhookRes.status, 503);
 
+    const farExpiry = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
+    Object.assign(mock.listings[0], { expiresAt: farExpiry });
     const verifyPayRes = await fetch(
       `${baseUrl}/api/v1/admin/payments/${payBody.data.id}`,
       {
@@ -635,6 +653,11 @@ test('Remaining modules: Packages, Payments, Reviews, App Settings & Admin Moder
     );
     assert.equal(verifyPayRes.status, 200);
     assert.equal(mock.listings[0].isFeatured, true);
+    // Featuring an ad must not shorten its life.
+    assert.equal(
+      (mock.listings[0] as { expiresAt?: Date | null }).expiresAt?.getTime(),
+      farExpiry.getTime(),
+    );
 
     // 3. Reviews: self-review rejected (400), valid review created (201), duplicate rejected (409), average computed
     const selfReviewRes = await fetch(`${baseUrl}/api/v1/reviews`, {

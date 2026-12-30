@@ -66,6 +66,18 @@ function isRecordNotFound(err: unknown): boolean {
   );
 }
 
+/** Extends the ad when it would expire before [until]. Never shortens it. */
+async function keepListingUntil(
+  tx: Prisma.TransactionClient,
+  listingId: string,
+  until: Date,
+) {
+  await tx.listing.updateMany({
+    where: { id: listingId, expiresAt: { lt: until } },
+    data: { expiresAt: until },
+  });
+}
+
 export class AdminService {
   private readonly notifications: NotificationService;
 
@@ -2021,16 +2033,19 @@ export class AdminService {
         payment.listingId &&
         payment.package
       ) {
-        const nextExpiry = new Date(
-          Date.now() + payment.package.durationDays * 24 * 60 * 60 * 1000,
+        if (payment.package.isFeatured) {
+          await tx.listing.update({
+            where: { id: payment.listingId },
+            data: { isFeatured: true },
+          });
+        }
+        await keepListingUntil(
+          tx,
+          payment.listingId,
+          new Date(
+            now.getTime() + payment.package.durationDays * 24 * 60 * 60 * 1000,
+          ),
         );
-        await tx.listing.update({
-          where: { id: payment.listingId },
-          data: {
-            ...(payment.package.isFeatured ? { isFeatured: true } : {}),
-            expiresAt: nextExpiry,
-          },
-        });
       }
 
       if (
@@ -2362,6 +2377,7 @@ export class AdminService {
           where: { id: promo.listingId },
           data: { isFeatured: true },
         });
+        if (expiresAt) await keepListingUntil(tx, promo.listingId, expiresAt);
       } else {
         const otherActive = await tx.listingPromotion.count({
           where: {

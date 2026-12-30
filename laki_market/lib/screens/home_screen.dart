@@ -1533,9 +1533,9 @@ class _MinimalProductCard extends StatelessWidget {
                                     child: Text('Deactivate Ad'),
                                   ),
                                 if (item.canResume)
-                                  const PopupMenuItem(
+                                  PopupMenuItem(
                                     value: 'resume',
-                                    child: Text('Resume Ad'),
+                                    child: Text('${item.resumeLabel} Ad'),
                                   ),
                                 const PopupMenuItem(
                                   value: 'delete',
