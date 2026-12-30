@@ -1457,8 +1457,10 @@ class _MinimalProductCard extends StatelessWidget {
           color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: AppColors.primaryGreen,
-            width: 0.7,
+            color: item.isPromoted
+                ? AppColors.mutedAmber
+                : AppColors.primaryGreen,
+            width: item.isPromoted ? 1.6 : 0.7,
           ),
         ),
         child: Column(
@@ -1511,6 +1513,12 @@ class _MinimalProductCard extends StatelessWidget {
                             ),
                           ),
                   ),
+                  if (item.isPromoted)
+                    const Positioned(
+                      left: 6,
+                      bottom: 6,
+                      child: FeaturedBadge(),
+                    ),
                   Positioned(
                     top: 6,
                     left: 6,

@@ -268,42 +268,45 @@ class _MyPostCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: (item.primaryImage.isEmpty &&
-                          item.videoUrl != null &&
-                          item.videoUrl!.isNotEmpty)
-                      ? Container(
-                          width: 78,
-                          height: 78,
-                          color: AppColors.charcoal,
-                          alignment: Alignment.center,
-                          child: const Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.play_circle_fill,
-                                size: 28,
-                                color: AppColors.white,
-                              ),
-                              SizedBox(height: 2),
-                              Text(
-                                'Video',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
+                FeaturedPhoto(
+                  item: item,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: (item.primaryImage.isEmpty &&
+                            item.videoUrl != null &&
+                            item.videoUrl!.isNotEmpty)
+                        ? Container(
+                            width: 78,
+                            height: 78,
+                            color: AppColors.charcoal,
+                            alignment: Alignment.center,
+                            child: const Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.play_circle_fill,
+                                  size: 28,
                                   color: AppColors.white,
                                 ),
-                              ),
-                            ],
+                                SizedBox(height: 2),
+                                Text(
+                                  'Video',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : LakkiListingImage(
+                            path: item.primaryImage,
+                            width: 78,
+                            height: 78,
+                            fit: BoxFit.cover,
                           ),
-                        )
-                      : LakkiListingImage(
-                          path: item.primaryImage,
-                          width: 78,
-                          height: 78,
-                          fit: BoxFit.cover,
-                        ),
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/marketplace_models.dart';
 import '../screens/notifications_screen.dart';
 import '../state/app_state.dart';
@@ -612,6 +613,58 @@ class _CardActionButton extends StatelessWidget {
   }
 }
 
+/// "Featured" label on the photo of a promoted ad.
+class FeaturedBadge extends StatelessWidget {
+  const FeaturedBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        color: AppColors.mutedAmber,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.star_rounded, size: 12, color: AppColors.black),
+          const SizedBox(width: 2),
+          Text(
+            AppLocalizations.of(context).t('featured'),
+            style: const TextStyle(
+              fontSize: 10,
+              height: 1.2,
+              fontWeight: FontWeight.w800,
+              color: AppColors.black,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Puts the "Featured" label on an ad's photo when the ad is promoted.
+class FeaturedPhoto extends StatelessWidget {
+  const FeaturedPhoto({super.key, required this.item, required this.child});
+
+  final ListingItem item;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!item.isPromoted) return child;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        child,
+        const Positioned(left: 5, bottom: 5, child: FeaturedBadge()),
+      ],
+    );
+  }
+}
+
 /// Compact horizontal listing card used in Explore & Profile lists.
 class CompactListingCard extends StatelessWidget {
   const CompactListingCard({
@@ -641,42 +694,45 @@ class CompactListingCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: (item.primaryImage.isEmpty &&
-                      item.videoUrl != null &&
-                      item.videoUrl!.isNotEmpty)
-                  ? Container(
-                      width: 88,
-                      height: 76,
-                      color: AppColors.charcoal,
-                      alignment: Alignment.center,
-                      child: const Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.play_circle_fill,
-                            size: 30,
-                            color: AppColors.white,
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Video',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
+            FeaturedPhoto(
+              item: item,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: (item.primaryImage.isEmpty &&
+                        item.videoUrl != null &&
+                        item.videoUrl!.isNotEmpty)
+                    ? Container(
+                        width: 88,
+                        height: 76,
+                        color: AppColors.charcoal,
+                        alignment: Alignment.center,
+                        child: const Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.play_circle_fill,
+                              size: 30,
                               color: AppColors.white,
                             ),
-                          ),
-                        ],
+                            SizedBox(height: 2),
+                            Text(
+                              'Video',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : LakkiListingImage(
+                        path: item.primaryImage,
+                        width: 88,
+                        height: 76,
+                        fit: BoxFit.cover,
                       ),
-                    )
-                  : LakkiListingImage(
-                      path: item.primaryImage,
-                      width: 88,
-                      height: 76,
-                      fit: BoxFit.cover,
-                    ),
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(

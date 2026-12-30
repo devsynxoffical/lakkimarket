@@ -307,6 +307,9 @@ class ListingItem {
     );
   }
 
+  /// Shown with the "Featured" label and before other ads.
+  bool get isPromoted => isFeatured && status == PostStatus.active;
+
   ListingItem copyWith({
     String? id,
     String? title,

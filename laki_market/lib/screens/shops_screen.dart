@@ -652,23 +652,26 @@ class _ShopSearchProductCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Container(
-                width: double.infinity,
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? AppColors.black
-                    : AppColors.charcoal.withValues(alpha: 0.04),
-                child: product.primaryImage.isNotEmpty
-                    ? SizedBox.expand(
-                        child: LakkiListingImage(
-                          path: product.primaryImage,
-                          width: double.infinity,
-                          height: double.infinity,
-                          fit: BoxFit.cover,
+              child: FeaturedPhoto(
+                item: product,
+                child: Container(
+                  width: double.infinity,
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? AppColors.black
+                      : AppColors.charcoal.withValues(alpha: 0.04),
+                  child: product.primaryImage.isNotEmpty
+                      ? SizedBox.expand(
+                          child: LakkiListingImage(
+                            path: product.primaryImage,
+                            width: double.infinity,
+                            height: double.infinity,
+                            fit: BoxFit.cover,
+                          ),
+                        )
+                      : const Center(
+                          child: Icon(Icons.image_outlined, size: 32),
                         ),
-                      )
-                    : const Center(
-                        child: Icon(Icons.image_outlined, size: 32),
-                      ),
+                ),
               ),
             ),
             Padding(

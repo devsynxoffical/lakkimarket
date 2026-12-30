@@ -453,28 +453,11 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                                 ),
                               ),
                             ),
-                        if (item.isFeatured)
-                          Positioned(
+                        if (item.isPromoted)
+                          const Positioned(
                             top: 12,
                             left: 12,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.white,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: const Text(
-                                'Featured',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.accentRed,
-                                ),
-                              ),
-                            ),
+                            child: FeaturedBadge(),
                           ),
                         Positioned(
                           bottom: 12,
@@ -564,6 +547,11 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        // With photos, the label is on the photo.
+                        if (item.isPromoted && images.isEmpty) ...[
+                          const FeaturedBadge(),
+                          const SizedBox(height: 8),
+                        ],
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [

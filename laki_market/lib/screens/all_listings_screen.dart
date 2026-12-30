@@ -117,9 +117,12 @@ class _AllListingsScreenState extends State<AllListingsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          child: LakkiListingImage(
-                            path: item.primaryImage,
-                            fit: BoxFit.cover,
+                          child: FeaturedPhoto(
+                            item: item,
+                            child: LakkiListingImage(
+                              path: item.primaryImage,
+                              fit: BoxFit.cover,
+                            ),
                           ),
                         ),
                         Padding(

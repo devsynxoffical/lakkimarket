@@ -233,12 +233,15 @@ class _SellerPostCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: SizedBox.expand(
-                child: LakkiListingImage(
-                  path: item.primaryImage,
-                  width: double.infinity,
-                  height: double.infinity,
-                  fit: BoxFit.cover,
+              child: FeaturedPhoto(
+                item: item,
+                child: SizedBox.expand(
+                  child: LakkiListingImage(
+                    path: item.primaryImage,
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.cover,
+                  ),
                 ),
               ),
             ),

@@ -874,19 +874,22 @@ class _ShopProductCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Container(
-                width: double.infinity,
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? AppColors.black
-                    : AppColors.charcoal.withValues(alpha: 0.04),
-                child: item.primaryImage.isNotEmpty
-                    ? LakkiListingImage(
-                        path: item.primaryImage,
-                        fit: BoxFit.cover,
-                      )
-                    : const Center(
-                        child: Icon(Icons.image_outlined, size: 32),
-                      ),
+              child: FeaturedPhoto(
+                item: item,
+                child: Container(
+                  width: double.infinity,
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? AppColors.black
+                      : AppColors.charcoal.withValues(alpha: 0.04),
+                  child: item.primaryImage.isNotEmpty
+                      ? LakkiListingImage(
+                          path: item.primaryImage,
+                          fit: BoxFit.cover,
+                        )
+                      : const Center(
+                          child: Icon(Icons.image_outlined, size: 32),
+                        ),
+                ),
               ),
             ),
             Padding(

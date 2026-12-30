@@ -233,6 +233,11 @@ class AppState extends ChangeNotifier {
 
   bool isUserBlocked(String userId) => _blockedUsers.containsKey(userId);
 
+  static List<ListingItem> _featuredFirst(Iterable<ListingItem> items) => [
+        ...items.where((e) => e.isPromoted),
+        ...items.where((e) => !e.isPromoted),
+      ];
+
   List<ListingItem> get activeListings {
     final visible = _listings
         .where(
@@ -243,6 +248,7 @@ class AppState extends ChangeNotifier {
         )
         .toList();
     visible.sort((a, b) {
+      if (a.isPromoted != b.isPromoted) return a.isPromoted ? -1 : 1;
       final rankA = PakistanLocations.priorityRank(
         userLocation: _currentLocation,
         itemProvince: a.province,
@@ -567,7 +573,8 @@ class AppState extends ChangeNotifier {
     if (loadConfig) _lastConfigLoad = DateTime.now();
     final config = loadConfig ? _loadConfig() : Future.value(false);
     final results = await Future.wait([
-      _api.get('/api/v1/listings?limit=50'),
+      // Featured ads are always in the feed, however old they are.
+      _api.get('/api/v1/listings?sort=featured&limit=50'),
       _api.get('/api/v1/listings?showSold=true&limit=50'),
       _api.get('/api/v1/shops'),
       if (userId != null) ...[
@@ -688,6 +695,7 @@ class AppState extends ChangeNotifier {
         _api.get('/api/v1/listings', query: {
           'categorySlug': slug,
           'limit': '50',
+          'sort': 'featured',
           if (sold) 'showSold': 'true',
         }),
     ]);
@@ -2052,6 +2060,7 @@ class AppState extends ChangeNotifier {
       if (sortBy == 'price_desc') {
         return b.pricePkr.compareTo(a.pricePkr);
       }
+      if (a.isPromoted != b.isPromoted) return a.isPromoted ? -1 : 1;
       final rankA = PakistanLocations.priorityRank(
         userLocation: _currentLocation,
         itemProvince: a.province,
@@ -3813,7 +3822,7 @@ class AppState extends ChangeNotifier {
   }) {
     final trimmedId = sellerId.trim().toLowerCase();
     final trimmedName = (sellerName ?? '').trim().toLowerCase();
-    return _listings.where((item) {
+    return _featuredFirst(_listings.where((item) {
       if (item.status != PostStatus.active) return false;
       if (item.isShopOnly) {
         if (!publicShops.any((s) => s.id == item.shopId)) return false;
@@ -3823,7 +3832,7 @@ class AppState extends ChangeNotifier {
       final nameMatch = trimmedName.isNotEmpty &&
           item.sellerName.trim().toLowerCase() == trimmedName;
       return ownerMatch || nameMatch;
-    }).toList();
+    }));
   }
 
   List<({ShopModel shop, ListingItem product})> searchShopProducts({
@@ -3892,15 +3901,15 @@ class AppState extends ChangeNotifier {
     final shop = shopById(shopId);
     if (shop == null) return const [];
     final idSet = shop.linkedListingIds.toSet();
-    return _listings
-        .where(
-          (item) =>
-              item.status == PostStatus.active &&
-              !_blockedUsers.containsKey(item.effectiveOwnerId) &&
-              ((item.isShopOnly && item.shopId == shopId) ||
-                  idSet.contains(item.id)),
-        )
-        .toList();
+    return _featuredFirst(
+      _listings.where(
+        (item) =>
+            item.status == PostStatus.active &&
+            !_blockedUsers.containsKey(item.effectiveOwnerId) &&
+            ((item.isShopOnly && item.shopId == shopId) ||
+                idSet.contains(item.id)),
+      ),
+    );
   }
 
   List<ChatThread> shopEnquiries(ShopModel shop) {
