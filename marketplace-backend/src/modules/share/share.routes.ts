@@ -35,16 +35,6 @@ function toHttpsImageUrl(rawUrl: string | undefined | null, fallbackUrl: string)
   return fallbackUrl;
 }
 
-/** Shown to people who open a shared ad in the browser. */
-const APP_COMING_SOON_BANNER = `<div role="note" style="display:flex;align-items:center;gap:14px;margin:0 0 16px;padding:14px 16px;border-radius:12px;background:#176B45;color:#fff;">
-    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" aria-hidden="true" style="flex-shrink:0;"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10.5 18.5h3"/></svg>
-    <div style="flex:1;min-width:0;">
-      <p style="margin:0;font-weight:700;font-size:17px;">Lakki Market App Coming Soon</p>
-      <p style="margin:3px 0 0;font-size:14px;">Coming soon on Google Play for Android</p>
-      <p lang="ur" dir="rtl" style="margin:5px 0 0;font-size:15px;line-height:1.7;">لکی مارکیٹ ایپ جلد گوگل پلے پر آ رہی ہے</p>
-    </div>
-  </div>`;
-
 export function createShareRouter(prisma: PrismaClient): Router {
   const router = Router();
 
@@ -105,11 +95,9 @@ export function createShareRouter(prisma: PrismaClient): Router {
   <meta property="og:image:height" content="630" />
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Lakki Market</title>
 </head>
-<body style="font-family:system-ui,sans-serif;max-width:600px;margin:24px auto;padding:16px;">
-  ${APP_COMING_SOON_BANNER}
+<body>
   <h1>Lakki Market</h1>
   <p>This listing is no longer available.</p>
 </body>
@@ -154,7 +142,6 @@ export function createShareRouter(prisma: PrismaClient): Router {
   <title>${escapeHtml(ogTitle)} | Lakki Market</title>
 </head>
 <body style="font-family:system-ui,sans-serif;max-width:600px;margin:24px auto;padding:16px;">
-  ${APP_COMING_SOON_BANNER}
   <img src="${escapeHtml(coverImage)}" alt="${escapeHtml(listing.title)}" style="width:100%;max-height:360px;object-fit:cover;border-radius:12px;" />
   <h1 style="margin:16px 0 6px;">${escapeHtml(listing.title)}</h1>
   <p style="color:#176B45;font-weight:700;font-size:20px;margin:0 0 8px;">${escapeHtml(priceText)}</p>
