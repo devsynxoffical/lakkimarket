@@ -133,6 +133,10 @@ function createMarketplaceMockPrisma() {
     return listings.filter((l) => {
       if (where.deletedAt === null && l.deletedAt !== null) return false;
       if (where.status && l.status !== where.status) return false;
+      const statuses = where.OR as Array<{ status?: unknown }> | undefined;
+      if (statuses?.some((c) => c.status === 'PENDING') && l.status !== 'PENDING') {
+        return false;
+      }
       if (where.sellerId && typeof where.sellerId === 'string' && l.sellerId !== where.sellerId) {
         return false;
       }
@@ -332,6 +336,7 @@ function createMarketplaceMockPrisma() {
     },
     moderationHistory: {
       create: async ({ data }: { data: Record<string, unknown> }) => data,
+      findMany: async () => [],
     },
     favorite: {
       findMany: async ({ where }: { where: { userId: string } }) =>

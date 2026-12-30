@@ -1099,13 +1099,27 @@ export class ListingService {
   }
 
   async deleteListing(listingId: string, actorUserId: string) {
-    await this.getOwnedListingOrThrow(listingId, actorUserId);
-    await this.prisma.listing.update({
-      where: { id: listingId },
-      data: {
-        deletedAt: new Date(),
-        status: ListingStatus.PAUSED,
-      },
+    const existing = await this.getOwnedListingOrThrow(listingId, actorUserId);
+    const { unlimitedAds } = await this.getUserAdQuota(actorUserId);
+    await this.prisma.$transaction(async (tx) => {
+      // Deleting an ad does not give the free ad back. An approved ad has
+      // already used one up; an ad still waiting for its review has not.
+      const usesFreeAd =
+        !unlimitedAds &&
+        (await countAdsAwaitingFirstReview(tx, actorUserId, listingId)) > 0;
+      const { count } = await tx.listing.updateMany({
+        where: { id: listingId, status: existing.status, deletedAt: null },
+        data: { deletedAt: new Date(), status: ListingStatus.PAUSED },
+      });
+      if (count === 0) {
+        throw new AppError(409, 'This ad was just changed. Please try again');
+      }
+      if (usesFreeAd) {
+        await tx.user.update({
+          where: { id: actorUserId },
+          data: { freeAdsUsed: { increment: 1 } },
+        });
+      }
     });
   }
 }

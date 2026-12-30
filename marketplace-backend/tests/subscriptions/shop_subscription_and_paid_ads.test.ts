@@ -321,6 +321,17 @@ function createInMemoryPrismaMock() {
           if (where?.visibility && l.visibility !== where.visibility) return false;
           if (where?.status && l.status !== where.status) return false;
           if (where?.deletedAt === null && l.deletedAt !== null) return false;
+          if (where?.id && l.id !== where.id) return false;
+          if (
+            where?.OR &&
+            !where.OR.some((c: any) =>
+              c.status.in
+                ? c.status.in.includes(l.status) && l.pausedFrom === c.pausedFrom
+                : l.status === c.status,
+            )
+          ) {
+            return false;
+          }
           return true;
         }),
       create: async ({ data }: any) => {
@@ -626,6 +637,35 @@ test('Admins post without limit; ads waiting for review use up free ads', async 
   const admin = await listingService.getUserAdQuota(USER_1);
   assert.equal(admin.unlimitedAds, true);
   assert.equal(admin.requiresPaymentForNextAd, false);
+});
+
+test('Deleting an ad does not give the free ad back', async () => {
+  const { prisma, stores } = createInMemoryPrismaMock();
+  const listingService = new ListingService(prisma);
+  const user = stores.users.get(USER_1);
+  const approved = 'aaaaaaaa-1111-4111-8111-111111111111';
+  const waiting = 'aaaaaaaa-2222-4222-8222-222222222222';
+  for (const [id, status] of [
+    [approved, ListingStatus.APPROVED],
+    [waiting, ListingStatus.PENDING],
+  ]) {
+    stores.listings.set(id, {
+      id,
+      sellerId: USER_1,
+      status,
+      visibility: 'MARKETPLACE',
+      deletedAt: null,
+    });
+  }
+  prisma.moderationHistory.findMany = async () => [];
+  user.freeAdsUsed = 4;
+  assert.equal((await listingService.getUserAdQuota(USER_1)).freeAdsUsed, 5);
+
+  await listingService.deleteListing(waiting, USER_1);
+  await listingService.deleteListing(approved, USER_1);
+  const quota = await listingService.getUserAdQuota(USER_1);
+  assert.equal(quota.freeAdsUsed, 5);
+  assert.equal(quota.requiresPaymentForNextAd, true);
 });
 
 test('Shop owner identity verification: private storage, pending, rejection, resubmission & admin blue tick', async () => {

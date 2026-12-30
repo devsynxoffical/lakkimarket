@@ -163,20 +163,33 @@ const WAS_APPROVED: Prisma.ModerationHistoryWhereInput[] = [
   { previousStatus: ListingStatus.APPROVED },
 ];
 
+/** Waiting for review, or paused or deactivated while it was. */
+const WAITING_FOR_REVIEW: Prisma.ListingWhereInput = {
+  visibility: ListingVisibility.MARKETPLACE,
+  OR: [
+    { status: ListingStatus.PENDING },
+    {
+      status: { in: [ListingStatus.PAUSED, ListingStatus.DEACTIVATED] },
+      pausedFrom: ListingStatus.PENDING,
+    },
+  ],
+};
+
 /**
- * Ads waiting for their first review. They use up a free ad once approved, so
- * they already count towards the limit.
+ * Ads that were not reviewed yet. They use up a free ad once approved or
+ * deleted, so they already count towards the limit.
  */
 export async function countAdsAwaitingFirstReview(
   db: Prisma.TransactionClient,
   sellerId: string,
+  listingId?: string,
 ): Promise<number> {
   const waiting = await db.listing.findMany({
     where: {
+      ...(listingId ? { id: listingId } : {}),
       sellerId,
-      status: ListingStatus.PENDING,
-      visibility: ListingVisibility.MARKETPLACE,
       deletedAt: null,
+      ...WAITING_FOR_REVIEW,
     },
     select: { id: true },
   });
