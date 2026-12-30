@@ -459,34 +459,45 @@ class AppState extends ChangeNotifier {
   DateTime _lastConfigLoad = DateTime.fromMillisecondsSinceEpoch(0);
   String _configSignature = '';
 
-  /// Settings, banners and categories from the admin panel. Returns whether
-  /// anything changed.
+  String _bannersSignature = '';
+
+  /// The Home slides, shown as soon as they arrive so that nothing else in a
+  /// refresh can hold them back.
+  Future<void> _loadBanners() async {
+    final res = await _api.get('/api/v1/banners');
+    final data = res.data;
+    if (!res.ok || data is! Map<String, dynamic>) return;
+    final signature = jsonEncode(data);
+    if (signature == _bannersSignature) return;
+    // The admin panel holds the built-in slides too, so an empty list means
+    // that the admin wants none.
+    _banners = (data['banners'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(PromotionalBanner.fromJson)
+        .toList();
+    _bannersSignature = signature;
+    notifyListeners();
+  }
+
+  /// Settings and categories from the admin panel. Returns whether anything
+  /// changed.
   Future<bool> _loadConfig() async {
     final results = await Future.wait([
       _api.get('/api/v1/settings/public'),
-      _api.get('/api/v1/banners'),
       _api.get('/api/v1/categories'),
     ]);
     if (results.any((r) => !r.ok)) {
       // Try again with the next refresh.
       _lastConfigLoad = DateTime.fromMillisecondsSinceEpoch(0);
     }
-    final [settings, banners, categories] = [for (final r in results) r.data];
-    final signature = jsonEncode([settings, banners]);
+    final [settings, categories] = [for (final r in results) r.data];
+    final signature = jsonEncode(settings);
     var changed = signature != _configSignature;
     _configSignature = signature;
     if (results[0].ok && settings is Map<String, dynamic>) {
       _applyRemoteSettings(settings);
     }
-    if (results[1].ok && banners is Map<String, dynamic>) {
-      // The admin panel holds the built-in slides too, so an empty list means
-      // that the admin wants none.
-      _banners = (banners['banners'] as List<dynamic>? ?? const [])
-          .whereType<Map<String, dynamic>>()
-          .map(PromotionalBanner.fromJson)
-          .toList();
-    }
-    if (results[2].ok && categories is List<dynamic>) {
+    if (results[1].ok && categories is List<dynamic>) {
       changed =
           MarketplaceCategories.applyServerCategories(categories) || changed;
     }
@@ -523,8 +534,10 @@ class AppState extends ChangeNotifier {
 
   /// Brings ads, shops, notifications and admin settings up to date without
   /// restarting the app. The screens only rebuild when something changed.
-  Future<void> refreshListings() {
+  /// Settings and categories follow once a minute, or at once with [all].
+  Future<void> refreshListings({bool all = false}) {
     if (!BackendConfig.isApiEnabled) return Future.value();
+    if (all) _lastConfigLoad = DateTime.fromMillisecondsSinceEpoch(0);
     final running = _listingsRefresh;
     if (running != null) {
       _refreshAgain = true;
@@ -568,6 +581,7 @@ class AppState extends ChangeNotifier {
         DateTime.now().difference(_lastConfigLoad) >= _configInterval;
     if (loadConfig) _lastConfigLoad = DateTime.now();
     final config = loadConfig ? _loadConfig() : Future.value(false);
+    unawaited(_loadBanners());
     final results = await Future.wait([
       // Featured ads are always in the feed, however old they are.
       _api.get('/api/v1/listings?sort=featured&limit=50'),

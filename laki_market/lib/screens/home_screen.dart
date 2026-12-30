@@ -937,7 +937,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 return false;
               },
               child: RefreshIndicator(
-              onRefresh: state.refreshListings,
+              onRefresh: () => state.refreshListings(all: true),
               child: CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               keyboardDismissBehavior:

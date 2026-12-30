@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -45,8 +46,9 @@ class _BannerSliderState extends State<BannerSlider>
   void didUpdateWidget(covariant BannerSlider oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.banners.length != widget.banners.length) {
+      // The slider itself moves to the last slide when the shown one is gone.
       if (_currentIndex >= widget.banners.length) {
-        _currentIndex = 0;
+        _currentIndex = math.max(0, widget.banners.length - 1);
       }
       _restartAutoSlide();
     }
