@@ -162,31 +162,54 @@ class ApiClient {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       }
 
-      // `req.write` fails on Urdu, so send the text as UTF-8 bytes.
-      void write(String text) => req.add(utf8.encode(text));
+      final preParts = <List<int>>[];
+      void addText(String text) => preParts.add(utf8.encode(text));
 
       if (fields != null) {
         for (final entry in fields.entries) {
-          write('--$boundary\r\n');
-          write(
+          addText('--$boundary\r\n');
+          addText(
             'Content-Disposition: form-data; name="${entry.key}"\r\n\r\n${entry.value}\r\n',
           );
         }
       }
 
+      final fileEntries = <({List<int> header, File file, int length})>[];
       for (final filePath in filePaths) {
         final file = File(filePath);
         if (!await file.exists()) continue;
         final filename = file.uri.pathSegments.last;
-        write('--$boundary\r\n');
-        write(
-          'Content-Disposition: form-data; name="$fieldName"; filename="$filename"\r\n',
+        final length = await file.length();
+        final header = utf8.encode(
+          '--$boundary\r\n'
+          'Content-Disposition: form-data; name="$fieldName"; filename="$filename"\r\n'
+          'Content-Type: ${_contentTypeFor(filename)}\r\n\r\n',
         );
-        write('Content-Type: ${_contentTypeFor(filename)}\r\n\r\n');
-        await req.addStream(file.openRead());
-        write('\r\n');
+        fileEntries.add((header: header, file: file, length: length));
       }
-      write('--$boundary--\r\n');
+      final closingBytes = utf8.encode('--$boundary--\r\n');
+      final crlfBytes = utf8.encode('\r\n');
+
+      var totalBytes = closingBytes.length;
+      for (final p in preParts) {
+        totalBytes += p.length;
+      }
+      for (final f in fileEntries) {
+        totalBytes += f.header.length + f.length + crlfBytes.length;
+      }
+      req.contentLength = totalBytes;
+
+      for (final p in preParts) {
+        req.add(p);
+      }
+      for (final f in fileEntries) {
+        req.add(f.header);
+        await for (final chunk in f.file.openRead()) {
+          req.add(chunk);
+        }
+        req.add(crlfBytes);
+      }
+      req.add(closingBytes);
 
       final resp = await req.close().timeout(const Duration(minutes: 5));
       final raw = await resp.transform(utf8.decoder).join();

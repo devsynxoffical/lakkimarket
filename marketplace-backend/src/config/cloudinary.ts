@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { v2 as cloudinary } from 'cloudinary';
 import { AppError } from '../middleware/error_handler';
 import { env } from './env';
@@ -218,18 +219,30 @@ export async function uploadVideoFileToCloudinary(
   options: CloudinaryUploadOptions,
 ): Promise<CloudinaryUploadResult> {
   ensureCloudinaryConfigured();
+  const stat = await fs.promises.stat(filePath);
+  const uploadOpts = {
+    folder: options.folder,
+    public_id: options.publicId,
+    resource_type: 'video' as const,
+    timeout: 300000,
+    overwrite: false,
+    unique_filename: false,
+  };
+
+  if (stat.size <= 95 * 1024 * 1024) {
+    const result = await cloudinary.uploader.upload(filePath, uploadOpts);
+    return {
+      url: result.secure_url,
+      publicId: result.public_id,
+    };
+  }
 
   return new Promise<CloudinaryUploadResult>((resolve, reject) => {
     cloudinary.uploader.upload_large(
       filePath,
       {
-        folder: options.folder,
-        public_id: options.publicId,
-        resource_type: 'video',
-        chunk_size: 6_000_000,
-        timeout: 300000,
-        overwrite: false,
-        unique_filename: false,
+        ...uploadOpts,
+        chunk_size: 20_000_000,
       },
       (error, result) => {
         if (error || !result) {

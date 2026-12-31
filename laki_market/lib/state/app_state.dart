@@ -2404,14 +2404,29 @@ class AppState extends ChangeNotifier {
       _persistCustomListings();
       notifyListeners();
 
-      // Upload local photos & video in the background so Publish responds quickly.
-      unawaited(
-        _uploadListingMediaInBackground(
+      final localVideoPath = item.videoUrl?.trim() ?? '';
+      final hasLocalVideo = localVideoPath.isNotEmpty &&
+          !localVideoPath.startsWith('http://') &&
+          !localVideoPath.startsWith('https://') &&
+          !localVideoPath.startsWith('assets/');
+
+      // Wait for video uploads so the post doesn't appear without its video,
+      // while image-only posts still finish uploading in the background.
+      if (hasLocalVideo) {
+        await _uploadListingMediaInBackground(
           item: item,
           remoteId: remoteId,
           onMediaUploadFailed: onMediaUploadFailed,
-        ),
-      );
+        );
+      } else {
+        unawaited(
+          _uploadListingMediaInBackground(
+            item: item,
+            remoteId: remoteId,
+            onMediaUploadFailed: onMediaUploadFailed,
+          ),
+        );
+      }
       return null;
     } catch (e) {
       if (!isCreated) return 'Could not reach server: $e';
