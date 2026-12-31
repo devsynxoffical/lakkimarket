@@ -1090,6 +1090,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   }
 
   Future<void> _publishBuySell() async {
+    if (_isUploading) return;
     final l10n = AppLocalizations.of(context);
     final rawTitle = _titleController.text.trim();
     final rawDesc = _descriptionController.text.trim();
@@ -2737,11 +2738,27 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                   ),
                   const SizedBox(height: 8),
                   ElevatedButton(
-                    onPressed: _publishBuySell,
+                    onPressed: _isUploading ? null : _publishBuySell,
                     style: ElevatedButton.styleFrom(
                       minimumSize: const Size.fromHeight(44),
                     ),
-                    child: Text(_isEditing ? 'Save Changes' : 'Publish Post'),
+                    child: _isUploading
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Text(_isEditing ? 'Saving...' : 'Publishing...'),
+                            ],
+                          )
+                        : Text(_isEditing ? 'Save Changes' : 'Publish Post'),
                   ),
                 ],
               ),

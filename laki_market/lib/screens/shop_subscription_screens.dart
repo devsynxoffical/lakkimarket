@@ -105,26 +105,21 @@ class _PaymentInstructionsCardState extends State<PaymentInstructionsCard> {
               ),
               const SizedBox(width: 7),
               Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      widget.title,
-                      maxLines: 1,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                child: Text(
+                  widget.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    height: 1.25,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                 decoration: BoxDecoration(
                   color: AppColors.primaryGreen,
                   borderRadius: BorderRadius.circular(999),
@@ -134,18 +129,18 @@ class _PaymentInstructionsCardState extends State<PaymentInstructionsCard> {
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w700,
-                    fontSize: 11.5,
+                    fontSize: 10.5,
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
               InkWell(
                 onTap: () => setState(() => _showUrdu = !_showUrdu),
                 borderRadius: BorderRadius.circular(999),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3.5,
+                    horizontal: 7,
+                    vertical: 2.5,
                   ),
                   decoration: BoxDecoration(
                     color: Theme.of(context).cardColor,
@@ -159,14 +154,14 @@ class _PaymentInstructionsCardState extends State<PaymentInstructionsCard> {
                     children: [
                       const Icon(
                         Icons.translate,
-                        size: 12,
+                        size: 11,
                         color: AppColors.primaryGreen,
                       ),
                       const SizedBox(width: 3),
                       Text(
                         ur ? 'EN' : 'اردو',
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 10.5,
                           fontWeight: FontWeight.w700,
                           color: AppColors.primaryGreen,
                         ),
@@ -179,78 +174,88 @@ class _PaymentInstructionsCardState extends State<PaymentInstructionsCard> {
           ),
           const SizedBox(height: 10),
           if (widget.referenceId != null) ...[
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: Theme.of(context).cardColor,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: dividerColor),
-              ),
-              child: Text(
-                ur
-                    ? 'ریفرنس آئی ڈی: ${widget.referenceId}'
-                    : 'Reference ID: ${widget.referenceId}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
+            Directionality(
+              textDirection: ur ? TextDirection.rtl : TextDirection.ltr,
+              child: Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).cardColor,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: dividerColor),
+                ),
+                child: Text(
+                  ur
+                      ? 'ریفرنس آئی ڈی: \u2066${widget.referenceId}\u2069'
+                      : 'Reference ID: ${widget.referenceId}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                  ),
                 ),
               ),
             ),
             const SizedBox(height: 8),
           ],
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(10),
-            margin: const EdgeInsets.only(bottom: 8),
-            decoration: BoxDecoration(
-              color: Theme.of(context).cardColor,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: dividerColor),
-            ),
-            child: Builder(
-              builder: (context) {
-                final cfg = AppScope.of(context).ownerConfig;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      ur
-                          ? 'اکاؤنٹ کا نام: ${cfg.paymentAccountName ?? OwnerConfig.defaultConfig.paymentAccountName ?? 'Guldar Shah'}'
-                          : 'Account Name: ${cfg.paymentAccountName ?? OwnerConfig.defaultConfig.paymentAccountName ?? 'Guldar Shah'}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12.5,
+          Directionality(
+            textDirection: ur ? TextDirection.rtl : TextDirection.ltr,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              margin: const EdgeInsets.only(bottom: 8),
+              decoration: BoxDecoration(
+                color: Theme.of(context).cardColor,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: dividerColor),
+              ),
+              child: Builder(
+                builder: (context) {
+                  final cfg = AppScope.of(context).ownerConfig;
+                  final accName = cfg.paymentAccountName ??
+                      OwnerConfig.defaultConfig.paymentAccountName ??
+                      'Guldar Shah';
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        ur
+                            ? 'اکاؤنٹ کا نام: \u2066$accName\u2069'
+                            : 'Account Name: $accName',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12.5,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    _CopyablePaymentRow(
-                      label: ur ? 'ایزی پیسہ اکاؤنٹ' : 'EasyPaisa Account',
-                      value: cfg.easyPaisaNumber ??
-                          OwnerConfig.defaultConfig.easyPaisaNumber ??
-                          '03452652908',
-                    ),
-                    const SizedBox(height: 4),
-                    _CopyablePaymentRow(
-                      label: ur ? 'راست آئی ڈی' : 'Raast ID',
-                      value: cfg.raastId ??
-                          OwnerConfig.defaultConfig.raastId ??
-                          '03082652908',
-                    ),
-                    if (wa.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       _CopyablePaymentRow(
-                        label: ur ? 'واٹس ایپ' : 'WhatsApp',
-                        value: wa,
-                        onValueTap: widget.onOpenWhatsApp ??
-                            () => AppScope.of(context)
-                                .contactService
-                                .openWhatsApp(wa),
+                        label: ur ? 'ایزی پیسہ اکاؤنٹ' : 'EasyPaisa Account',
+                        value: cfg.easyPaisaNumber ??
+                            OwnerConfig.defaultConfig.easyPaisaNumber ??
+                            '03452652908',
                       ),
+                      const SizedBox(height: 4),
+                      _CopyablePaymentRow(
+                        label: ur ? 'راست آئی ڈی' : 'Raast ID',
+                        value: cfg.raastId ??
+                            OwnerConfig.defaultConfig.raastId ??
+                            '03082652908',
+                      ),
+                      if (wa.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        _CopyablePaymentRow(
+                          label: ur ? 'واٹس ایپ' : 'WhatsApp',
+                          value: wa,
+                          onValueTap: widget.onOpenWhatsApp ??
+                              () => AppScope.of(context)
+                                  .contactService
+                                  .openWhatsApp(wa),
+                        ),
+                      ],
                     ],
-                  ],
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
           Directionality(
@@ -275,12 +280,25 @@ class _PaymentInstructionsCardState extends State<PaymentInstructionsCard> {
           ),
           if (widget.onOpenWhatsApp != null || wa.isNotEmpty) ...[
             const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: widget.onOpenWhatsApp ??
-                  () => AppScope.of(context).contactService.openWhatsApp(wa),
-              icon: const Icon(Icons.chat_outlined, size: 18),
-              label: Text(
-                ur ? 'ایڈمن کو واٹس ایپ کریں ($ltrWa)' : 'WhatsApp Admin ($wa)',
+            SizedBox(
+              width: double.infinity,
+              child: Directionality(
+                textDirection: ur ? TextDirection.rtl : TextDirection.ltr,
+                child: OutlinedButton.icon(
+                  onPressed: widget.onOpenWhatsApp ??
+                      () =>
+                          AppScope.of(context).contactService.openWhatsApp(wa),
+                  icon: const Icon(Icons.chat_outlined, size: 18),
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      ur
+                          ? 'ایڈمن کو واٹس ایپ کریں ($ltrWa)'
+                          : 'WhatsApp Admin ($wa)',
+                      maxLines: 1,
+                    ),
+                  ),
+                ),
               ),
             ),
           ],
@@ -812,7 +830,7 @@ class _AdPaymentScreenState extends State<AdPaymentScreen> {
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
           children: [
             PaymentInstructionsCard(
               title: 'Free Quota Used (5/5) — Pay Per Ad',
@@ -824,14 +842,16 @@ class _AdPaymentScreenState extends State<AdPaymentScreen> {
                 await launchUrl(uri, mode: LaunchMode.externalApplication);
               },
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             Text(
               'Advertisement: ${listing.title}',
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             const _PaymentHelpGuideCard(),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             TextFormField(
               controller: _txIdCtrl,
               decoration: const InputDecoration(
@@ -840,10 +860,13 @@ class _AdPaymentScreenState extends State<AdPaymentScreen> {
                 helperText: 'Provide Transaction ID or upload screenshot below',
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: _pickReceipt,
-              icon: const Icon(Icons.upload_file),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(42),
+              ),
+              icon: const Icon(Icons.upload_file, size: 18),
               label: Text(
                 _receiptPath == null
                     ? 'Upload Payment Screenshot (Optional)'
@@ -862,9 +885,13 @@ class _AdPaymentScreenState extends State<AdPaymentScreen> {
                 ),
               ),
             ],
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             ElevatedButton(
               onPressed: _submitting ? null : _submit,
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size.fromHeight(44),
+                elevation: 0,
+              ),
               child: Text(
                 _submitting ? 'Submitting...' : 'Submit Payment Receipt',
               ),
@@ -1006,6 +1033,7 @@ class _CopyablePaymentRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ltrValue = '\u2066$value\u2069';
     return Row(
       children: [
         Expanded(
@@ -1023,7 +1051,7 @@ class _CopyablePaymentRow extends StatelessWidget {
                         children: [
                           TextSpan(text: '$label: '),
                           TextSpan(
-                            text: value,
+                            text: ltrValue,
                             style: const TextStyle(
                               color: AppColors.primaryGreen,
                               fontWeight: FontWeight.w700,
@@ -1037,7 +1065,7 @@ class _CopyablePaymentRow extends StatelessWidget {
                   ),
                 )
               : SelectableText(
-                  '$label: $value',
+                  '$label: $ltrValue',
                   style: const TextStyle(fontSize: 12.5),
                 ),
         ),

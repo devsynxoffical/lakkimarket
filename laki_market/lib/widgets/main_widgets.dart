@@ -659,7 +659,18 @@ class FeaturedPhoto extends StatelessWidget {
       fit: StackFit.passthrough,
       children: [
         child,
-        const Positioned(left: 5, bottom: 5, child: FeaturedBadge()),
+        const Positioned(
+          left: 4,
+          right: 4,
+          bottom: 4,
+          child: Align(
+            alignment: Alignment.bottomLeft,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: FeaturedBadge(),
+            ),
+          ),
+        ),
       ],
     );
   }

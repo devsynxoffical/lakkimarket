@@ -1432,7 +1432,7 @@ class _MinimalProductCard extends StatelessWidget {
             color: item.isPromoted
                 ? AppColors.accentRed
                 : AppColors.primaryGreen,
-            width: item.isPromoted ? 1.6 : 0.7,
+            width: item.isPromoted ? 1.0 : 0.7,
           ),
         ),
         child: Column(

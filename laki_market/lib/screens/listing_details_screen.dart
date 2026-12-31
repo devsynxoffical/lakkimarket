@@ -36,6 +36,7 @@ class ListingDetailsScreen extends StatefulWidget {
 }
 
 class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
+  final PageController _mediaPageController = PageController();
   int _selectedImageIndex = 0;
   bool _showTranslated = false;
   bool _translating = false;
@@ -50,6 +51,12 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) AppScope.of(context).recordView(widget.listing.id);
     });
+  }
+
+  @override
+  void dispose() {
+    _mediaPageController.dispose();
+    super.dispose();
   }
 
   @override
@@ -410,138 +417,218 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                         ),
                       ),
                     )
-                  else
-                    GestureDetector(
-                      onTap: _openGallery,
-                      child: Stack(
-                        children: [
-                          AspectRatio(
-                            aspectRatio: 4 / 3,
-                            child: LakkiListingImage(
-                              path: images[_selectedImageIndex.clamp(0, images.length - 1)],
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                          if (item.status == PostStatus.sold)
-                            Positioned.fill(
-                              child: Center(
-                                child: Opacity(
-                                  opacity: 0.30,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 26,
-                                      vertical: 8,
+                  else ...[
+                    Builder(
+                      builder: (context) {
+                        final hasVideo = item.videoUrl != null &&
+                            item.videoUrl!.isNotEmpty;
+                        final totalMediaCount =
+                            images.length + (hasVideo ? 1 : 0);
+                        final safeIndex = _selectedImageIndex.clamp(
+                          0,
+                          totalMediaCount > 0 ? totalMediaCount - 1 : 0,
+                        );
+                        return Column(
+                          children: [
+                            Stack(
+                              children: [
+                                AspectRatio(
+                                  aspectRatio: 4 / 3,
+                                  child: PageView.builder(
+                                    controller: _mediaPageController,
+                                    itemCount: totalMediaCount,
+                                    onPageChanged: (index) => setState(
+                                      () => _selectedImageIndex = index,
                                     ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.accentRed,
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: AppColors.white,
-                                        width: 2,
-                                      ),
-                                    ),
-                                    child: const Text(
-                                      'SOLD',
-                                      style: TextStyle(
-                                        color: AppColors.white,
-                                        fontSize: 26,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 3.5,
-                                      ),
-                                    ),
+                                    itemBuilder: (context, index) {
+                                      if (index < images.length) {
+                                        return GestureDetector(
+                                          onTap: _openGallery,
+                                          child: LakkiListingImage(
+                                            path: images[index],
+                                            fit: BoxFit.cover,
+                                          ),
+                                        );
+                                      }
+                                      return LakkiVideoPlayerBox(
+                                        path: item.videoUrl!,
+                                        aspectRatio: 4 / 3,
+                                      );
+                                    },
                                   ),
                                 ),
-                              ),
-                            ),
-                        if (item.isPromoted)
-                          const Positioned(
-                            top: 12,
-                            left: 12,
-                            child: FeaturedBadge(),
-                          ),
-                        Positioned(
-                          bottom: 12,
-                          right: 12,
-                          child: GestureDetector(
-                            onTap: _openGallery,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.black.withValues(alpha: 0.78),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                '${_selectedImageIndex + 1} / ${images.length}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.white,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (images.length > 1)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: List.generate(images.length, (i) {
-                            final active = i == _selectedImageIndex;
-                            return SizedBox(
-                              width: 76,
-                              child: GestureDetector(
-                                onTap: () =>
-                                    setState(() => _selectedImageIndex = i),
-                                child: Container(
-                                  margin: EdgeInsets.only(
-                                    right: i < images.length - 1 ? 8 : 0,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: active
-                                          ? AppColors.primaryGreen
-                                          : AppColors.charcoal.withValues(
-                                              alpha: 0.14,
+                                if (item.status == PostStatus.sold)
+                                  Positioned.fill(
+                                    child: IgnorePointer(
+                                      child: Center(
+                                        child: Opacity(
+                                          opacity: 0.30,
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 26,
+                                              vertical: 8,
                                             ),
-                                      width: active ? 2 : 1,
+                                            decoration: BoxDecoration(
+                                              color: AppColors.accentRed,
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              border: Border.all(
+                                                color: AppColors.white,
+                                                width: 2,
+                                              ),
+                                            ),
+                                            child: const Text(
+                                              'SOLD',
+                                              style: TextStyle(
+                                                color: AppColors.white,
+                                                fontSize: 26,
+                                                fontWeight: FontWeight.w900,
+                                                letterSpacing: 3.5,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: AspectRatio(
-                                      aspectRatio: 4 / 3,
-                                      child: LakkiListingImage(
-                                        path: images[i],
-                                        fit: BoxFit.cover,
+                                if (item.isPromoted)
+                                  const Positioned(
+                                    top: 12,
+                                    left: 12,
+                                    child: FeaturedBadge(),
+                                  ),
+                                Positioned(
+                                  bottom: 12,
+                                  right: 12,
+                                  child: GestureDetector(
+                                    onTap: safeIndex < images.length
+                                        ? _openGallery
+                                        : null,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.black
+                                            .withValues(alpha: 0.78),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        '${safeIndex + 1} / $totalMediaCount',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.white,
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
+                              ],
+                            ),
+                            if (totalMediaCount > 1)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                                child: SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  child: Row(
+                                    children: List.generate(totalMediaCount,
+                                        (i) {
+                                      final active = i == safeIndex;
+                                      final isVideoThumb = i >= images.length;
+                                      return SizedBox(
+                                        width: 76,
+                                        child: GestureDetector(
+                                          onTap: () {
+                                            setState(
+                                              () => _selectedImageIndex = i,
+                                            );
+                                            _mediaPageController.animateToPage(
+                                              i,
+                                              duration: const Duration(
+                                                milliseconds: 240,
+                                              ),
+                                              curve: Curves.easeOut,
+                                            );
+                                          },
+                                          child: Container(
+                                            margin: EdgeInsets.only(
+                                              right: i < totalMediaCount - 1
+                                                  ? 8
+                                                  : 0,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              border: Border.all(
+                                                color: active
+                                                    ? AppColors.primaryGreen
+                                                    : AppColors.charcoal
+                                                        .withValues(
+                                                        alpha: 0.14,
+                                                      ),
+                                                width: active ? 2 : 1,
+                                              ),
+                                            ),
+                                            child: ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              child: AspectRatio(
+                                                aspectRatio: 4 / 3,
+                                                child: isVideoThumb
+                                                    ? Container(
+                                                        color:
+                                                            AppColors.charcoal,
+                                                        alignment:
+                                                            Alignment.center,
+                                                        child: const Column(
+                                                          mainAxisAlignment:
+                                                              MainAxisAlignment
+                                                                  .center,
+                                                          children: [
+                                                            Icon(
+                                                              Icons
+                                                                  .play_circle_fill,
+                                                              size: 22,
+                                                              color: AppColors
+                                                                  .white,
+                                                            ),
+                                                            SizedBox(height: 1),
+                                                            Text(
+                                                              'Video',
+                                                              style: TextStyle(
+                                                                fontSize: 9.5,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w600,
+                                                                color: AppColors
+                                                                    .white,
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      )
+                                                    : LakkiListingImage(
+                                                        path: images[i],
+                                                        fit: BoxFit.cover,
+                                                      ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    }),
+                                  ),
+                                ),
                               ),
-                            );
-                          }),
-                        ),
-                      ),
+                          ],
+                        );
+                      },
                     ),
-                  if (images.isNotEmpty &&
-                      item.videoUrl != null &&
-                      item.videoUrl!.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                      child: LakkiVideoPlayerBox(
-                        path: item.videoUrl!,
-                        aspectRatio: 16 / 9,
-                      ),
-                    ),
+                  ],
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                     child: Column(
