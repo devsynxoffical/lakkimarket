@@ -58,19 +58,34 @@ class _LakkiVideoPlayerBoxState extends State<LakkiVideoPlayerBox> {
     _hasError = false;
   }
 
-  Future<void> _initController() async {
+  static String _cloudinaryCompatibleUrl(String url) {
+    if (!url.contains('res.cloudinary.com') ||
+        !url.contains('/video/upload/') ||
+        url.contains('/video/upload/f_mp4')) {
+      return url;
+    }
+    return url.replaceFirst(
+      '/video/upload/',
+      '/video/upload/f_mp4,vc_h264,q_auto/',
+    );
+  }
+
+  Future<void> _initController({bool useRawUrl = false}) async {
     final source = widget.path.trim();
     if (source.isEmpty) {
       if (mounted) setState(() => _hasError = true);
       return;
     }
 
+    final isRemote =
+        source.startsWith('http://') || source.startsWith('https://');
+    final effectiveUrl =
+        (isRemote && !useRawUrl) ? _cloudinaryCompatibleUrl(source) : source;
+
     try {
-      final isRemote =
-          source.startsWith('http://') || source.startsWith('https://');
       final controller = (isRemote || kIsWeb)
-          ? VideoPlayerController.networkUrl(Uri.parse(source))
-          : VideoPlayerController.file(File(source));
+          ? VideoPlayerController.networkUrl(Uri.parse(effectiveUrl))
+          : VideoPlayerController.file(File(effectiveUrl));
 
       _controller = controller;
       controller.addListener(_onTick);
@@ -84,6 +99,12 @@ class _LakkiVideoPlayerBoxState extends State<LakkiVideoPlayerBox> {
         _hasError = false;
       });
     } catch (_) {
+      await _controller?.dispose();
+      _controller = null;
+      if (isRemote && !useRawUrl && effectiveUrl != source && mounted) {
+        await _initController(useRawUrl: true);
+        return;
+      }
       if (mounted) {
         setState(() {
           _initialized = false;
@@ -134,7 +155,6 @@ class _LakkiVideoPlayerBoxState extends State<LakkiVideoPlayerBox> {
   @override
   Widget build(BuildContext context) {
     final c = _controller;
-    final fileName = widget.path.split(RegExp(r'[/\\]')).last;
 
     final videoAspect = (_initialized && c != null && c.value.aspectRatio > 0)
         ? c.value.aspectRatio
@@ -175,7 +195,9 @@ class _LakkiVideoPlayerBoxState extends State<LakkiVideoPlayerBox> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        _hasError ? fileName : 'Loading video...',
+                        _hasError
+                            ? "Couldn't load video"
+                            : 'Loading video...',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -184,6 +206,23 @@ class _LakkiVideoPlayerBoxState extends State<LakkiVideoPlayerBox> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
+                      if (_hasError) ...[
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            _disposeController();
+                            if (mounted) setState(() {});
+                            _initController();
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.white,
+                            side: const BorderSide(color: Colors.white54),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          icon: const Icon(Icons.refresh_rounded, size: 16),
+                          label: const Text('Tap to retry'),
+                        ),
+                      ],
                     ],
                   ),
                 )
