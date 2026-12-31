@@ -1,9 +1,12 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import multer from 'multer';
 import { AppError } from './error_handler';
 
 export const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const MAX_LISTING_IMAGES = 15;
-export const MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
+export const MAX_VIDEO_SIZE_BYTES = 120 * 1024 * 1024; // 120 MB
 export const MAX_VIDEO_DURATION_SECONDS = 300; // 5 minutes
 
 // Released mobile app builds label every multipart file with this generic type.
@@ -130,17 +133,25 @@ export function validateUploadedVideoFile(file: Express.Multer.File): void {
     );
   }
 
-  if (
-    file.size > MAX_VIDEO_SIZE_BYTES ||
-    file.buffer.length > MAX_VIDEO_SIZE_BYTES
-  ) {
+  const actualSize = file.buffer ? file.buffer.length : file.size;
+  if (file.size > MAX_VIDEO_SIZE_BYTES || actualSize > MAX_VIDEO_SIZE_BYTES) {
     throw new AppError(
       413,
-      'Video file exceeds maximum allowed size (50MB / 5 min max)',
+      'Video file exceeds maximum allowed size (120MB / 5 min max)',
     );
   }
 
-  const detected = detectVideoMimeType(file.buffer);
+  let header = file.buffer;
+  if (!header && file.path) {
+    const fd = fs.openSync(file.path, 'r');
+    try {
+      header = Buffer.alloc(16);
+      fs.readSync(fd, header, 0, 16, 0);
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+  const detected = header ? detectVideoMimeType(header) : null;
   if (!detected) {
     throw new AppError(
       400,
@@ -150,7 +161,13 @@ export function validateUploadedVideoFile(file: Express.Multer.File): void {
 }
 
 export const videoUploadMiddleware = multer({
-  storage: multer.memoryStorage(),
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, os.tmpdir()),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname || '').slice(0, 10) || '.mp4';
+      cb(null, `lm_vid_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`);
+    },
+  }),
   limits: {
     fileSize: MAX_VIDEO_SIZE_BYTES,
     files: 1,

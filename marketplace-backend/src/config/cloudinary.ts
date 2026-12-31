@@ -32,6 +32,10 @@ export interface CloudinaryProvider {
     buffer: Buffer,
     options: CloudinaryUploadOptions,
   ): Promise<CloudinaryUploadResult>;
+  uploadVideoFromPath?(
+    filePath: string,
+    options: CloudinaryUploadOptions,
+  ): Promise<CloudinaryUploadResult>;
   deleteVideo?(publicId: string): Promise<void>;
 }
 
@@ -185,6 +189,7 @@ export async function uploadVideoToCloudinary(
         folder: options.folder,
         public_id: options.publicId,
         resource_type: 'video',
+        timeout: 300000,
         overwrite: false,
         unique_filename: false,
       },
@@ -208,6 +213,42 @@ export async function uploadVideoToCloudinary(
   });
 }
 
+export async function uploadVideoFileToCloudinary(
+  filePath: string,
+  options: CloudinaryUploadOptions,
+): Promise<CloudinaryUploadResult> {
+  ensureCloudinaryConfigured();
+
+  return new Promise<CloudinaryUploadResult>((resolve, reject) => {
+    cloudinary.uploader.upload_large(
+      filePath,
+      {
+        folder: options.folder,
+        public_id: options.publicId,
+        resource_type: 'video',
+        chunk_size: 6_000_000,
+        timeout: 300000,
+        overwrite: false,
+        unique_filename: false,
+      },
+      (error, result) => {
+        if (error || !result) {
+          return reject(
+            new AppError(
+              502,
+              `Video upload to Cloudinary failed: ${error?.message ?? 'Unknown error'}`,
+            ),
+          );
+        }
+        return resolve({
+          url: result.secure_url,
+          publicId: result.public_id,
+        });
+      },
+    );
+  });
+}
+
 export async function deleteVideoFromCloudinary(publicId: string): Promise<void> {
   if (!isCloudinaryConfigured() || !publicId) return;
   ensureCloudinaryConfigured();
@@ -222,6 +263,7 @@ export const defaultCloudinaryProvider: CloudinaryProvider = {
   readPrivateImage: readPrivateImageFromCloudinary,
   deletePrivateImage: deletePrivateImageFromCloudinary,
   uploadVideo: uploadVideoToCloudinary,
+  uploadVideoFromPath: uploadVideoFileToCloudinary,
   deleteVideo: deleteVideoFromCloudinary,
 };
 

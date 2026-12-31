@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 
 import '../config/backend_config.dart';
 
@@ -24,6 +26,8 @@ class ApiResponse {
 /// using Firebase ID tokens when [BackendConfig.isApiEnabled] is true.
 class ApiClient {
   const ApiClient();
+
+  static final ValueNotifier<bool> hasNetworkError = ValueNotifier<bool>(false);
 
   Future<String?> _getIdToken() async {
     try {
@@ -73,6 +77,7 @@ class ApiClient {
       final raw = await resp.transform(utf8.decoder).join();
       final decoded = raw.isNotEmpty ? jsonDecode(raw) : null;
       final ok = resp.statusCode >= 200 && resp.statusCode < 300;
+      hasNetworkError.value = false;
       if (decoded is Map<String, dynamic>) {
         return ApiResponse(
           ok: ok,
@@ -82,6 +87,16 @@ class ApiClient {
         );
       }
       return ApiResponse(ok: ok, statusCode: resp.statusCode, data: decoded);
+    } on SocketException catch (e) {
+      hasNetworkError.value = true;
+      return ApiResponse(ok: false, statusCode: 0, message: e.message);
+    } on TimeoutException catch (e) {
+      hasNetworkError.value = true;
+      return ApiResponse(
+        ok: false,
+        statusCode: 0,
+        message: e.message ?? 'Connection timed out',
+      );
     } catch (e) {
       return ApiResponse(ok: false, statusCode: 0, message: e.toString());
     } finally {
@@ -134,7 +149,7 @@ class ApiClient {
         message: 'Backend API is not configured.',
       );
     }
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 60);
     try {
       final boundary = '----LakkiMarket${DateTime.now().microsecondsSinceEpoch}';
       final req = await client.postUrl(_buildUri(path));
@@ -163,21 +178,21 @@ class ApiClient {
         final file = File(filePath);
         if (!await file.exists()) continue;
         final filename = file.uri.pathSegments.last;
-        final bytes = await file.readAsBytes();
         write('--$boundary\r\n');
         write(
           'Content-Disposition: form-data; name="$fieldName"; filename="$filename"\r\n',
         );
         write('Content-Type: ${_contentTypeFor(filename)}\r\n\r\n');
-        req.add(bytes);
+        await req.addStream(file.openRead());
         write('\r\n');
       }
       write('--$boundary--\r\n');
 
-      final resp = await req.close();
+      final resp = await req.close().timeout(const Duration(minutes: 5));
       final raw = await resp.transform(utf8.decoder).join();
       final decoded = raw.isNotEmpty ? jsonDecode(raw) : null;
       final ok = resp.statusCode >= 200 && resp.statusCode < 300;
+      hasNetworkError.value = false;
       if (decoded is Map<String, dynamic>) {
         return ApiResponse(
           ok: ok,
@@ -187,6 +202,16 @@ class ApiClient {
         );
       }
       return ApiResponse(ok: ok, statusCode: resp.statusCode, data: decoded);
+    } on SocketException catch (e) {
+      hasNetworkError.value = true;
+      return ApiResponse(ok: false, statusCode: 0, message: e.message);
+    } on TimeoutException catch (e) {
+      hasNetworkError.value = true;
+      return ApiResponse(
+        ok: false,
+        statusCode: 0,
+        message: e.message ?? 'Upload timed out',
+      );
     } catch (e) {
       return ApiResponse(ok: false, statusCode: 0, message: e.toString());
     } finally {

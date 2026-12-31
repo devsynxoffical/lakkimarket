@@ -32,6 +32,8 @@ abstract final class MediaCompressionService {
     }
   }
 
+  static const int _maxMediumBytes = 45 * 1024 * 1024;
+
   static Future<String> compressVideo(String path) async {
     if (kIsWeb || path.isEmpty || path.startsWith('assets/')) return path;
     try {
@@ -45,6 +47,21 @@ abstract final class MediaCompressionService {
       );
       final compressedPath = info?.file?.path;
       if (compressedPath != null && await File(compressedPath).exists()) {
+        final compressedSize = await File(compressedPath).length();
+        if (compressedSize <= _maxMediumBytes) {
+          return compressedPath;
+        }
+        // Large/long videos (e.g. 5 min) fall back to LowQuality so upload succeeds reliably.
+        final lowInfo = await VideoCompress.compressVideo(
+          path,
+          quality: VideoQuality.LowQuality,
+          deleteOrigin: false,
+          includeAudio: true,
+        );
+        final lowPath = lowInfo?.file?.path;
+        if (lowPath != null && await File(lowPath).exists()) {
+          return lowPath;
+        }
         return compressedPath;
       }
       return path;

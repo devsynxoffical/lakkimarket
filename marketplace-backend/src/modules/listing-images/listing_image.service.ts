@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import { PrismaClient } from '@prisma/client';
 import {
   CloudinaryProvider,
@@ -314,10 +315,23 @@ export class ListingImageService {
       );
     }
 
-    const uploaded = await this.cloudinary.uploadVideo(file.buffer, {
-      folder: `lakki-market/listings/${listingId}/videos`,
-      publicId: crypto.randomUUID(),
-    });
+    let uploaded: { url: string; publicId: string };
+    try {
+      uploaded =
+        file.path && this.cloudinary.uploadVideoFromPath
+          ? await this.cloudinary.uploadVideoFromPath(file.path, {
+              folder: `lakki-market/listings/${listingId}/videos`,
+              publicId: crypto.randomUUID(),
+            })
+          : await this.cloudinary.uploadVideo(file.buffer, {
+              folder: `lakki-market/listings/${listingId}/videos`,
+              publicId: crypto.randomUUID(),
+            });
+    } finally {
+      if (file.path) {
+        fs.promises.unlink(file.path).catch(() => undefined);
+      }
+    }
 
     try {
       const updated = await this.prisma.$transaction(async (tx) => {

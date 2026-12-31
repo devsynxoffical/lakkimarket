@@ -622,13 +622,13 @@ class FeaturedBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
-        color: AppColors.mutedAmber,
+        color: AppColors.accentRed,
         borderRadius: BorderRadius.circular(6),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.star_rounded, size: 12, color: AppColors.black),
+          const Icon(Icons.star_rounded, size: 12, color: AppColors.white),
           const SizedBox(width: 2),
           Text(
             AppLocalizations.of(context).t('featured'),
@@ -636,7 +636,7 @@ class FeaturedBadge extends StatelessWidget {
               fontSize: 10,
               height: 1.2,
               fontWeight: FontWeight.w800,
-              color: AppColors.black,
+              color: AppColors.white,
             ),
           ),
         ],

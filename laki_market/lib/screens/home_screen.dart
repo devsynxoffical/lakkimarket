@@ -1430,7 +1430,7 @@ class _MinimalProductCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: item.isPromoted
-                ? AppColors.mutedAmber
+                ? AppColors.accentRed
                 : AppColors.primaryGreen,
             width: item.isPromoted ? 1.6 : 0.7,
           ),

@@ -2497,7 +2497,23 @@ class AppState extends ChangeNotifier {
               'durationSeconds': '${item.videoDurationSeconds}',
           },
         );
-        if (!videoRes.ok) mediaFailed = true;
+        if (!videoRes.ok) {
+          mediaFailed = true;
+        } else if (videoRes.data is Map<String, dynamic>) {
+          final remoteVideoUrl =
+              (videoRes.data as Map<String, dynamic>)['videoUrl'] as String?;
+          if (remoteVideoUrl != null && remoteVideoUrl.startsWith('http')) {
+            _listings = [
+              for (final entry in _listings)
+                if (entry.id == remoteId)
+                  entry.copyWith(videoUrl: remoteVideoUrl)
+                else
+                  entry,
+            ];
+            _persistCustomListings();
+            notifyListeners();
+          }
+        }
       }
     } catch (_) {
       mediaFailed = true;

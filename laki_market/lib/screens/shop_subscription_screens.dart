@@ -52,7 +52,7 @@ Color _subStatusColor(ShopSubscriptionStatus status) {
 
 /// Shared payment instructions card for PKR 300 shop subscription / renewal
 /// or PKR 50 paid advertisement.
-class PaymentInstructionsCard extends StatelessWidget {
+class PaymentInstructionsCard extends StatefulWidget {
   const PaymentInstructionsCard({
     super.key,
     required this.title,
@@ -69,9 +69,20 @@ class PaymentInstructionsCard extends StatelessWidget {
   final VoidCallback? onOpenWhatsApp;
 
   @override
+  State<PaymentInstructionsCard> createState() =>
+      _PaymentInstructionsCardState();
+}
+
+class _PaymentInstructionsCardState extends State<PaymentInstructionsCard> {
+  bool _showUrdu = false;
+
+  @override
   Widget build(BuildContext context) {
     final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
     final dividerColor = Theme.of(context).dividerColor;
+    final ur = _showUrdu;
+    final wa = widget.adminWhatsapp.trim();
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -94,13 +105,53 @@ class PaymentInstructionsCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  title,
+                  widget.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 15,
+                    fontSize: 14.5,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
+              const SizedBox(width: 6),
+              InkWell(
+                onTap: () => setState(() => _showUrdu = !_showUrdu),
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).cardColor,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: AppColors.primaryGreen.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.translate,
+                        size: 12,
+                        color: AppColors.primaryGreen,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        ur ? 'EN' : 'اردو',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primaryGreen,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -109,7 +160,7 @@ class PaymentInstructionsCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  'PKR $amountPkr',
+                  'PKR ${widget.amountPkr}',
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w700,
@@ -120,7 +171,7 @@ class PaymentInstructionsCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          if (referenceId != null) ...[
+          if (widget.referenceId != null) ...[
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -130,7 +181,9 @@ class PaymentInstructionsCard extends StatelessWidget {
                 border: Border.all(color: dividerColor),
               ),
               child: Text(
-                'Reference ID: $referenceId',
+                ur
+                    ? 'ریفرنس آئی ڈی: ${widget.referenceId}'
+                    : 'Reference ID: ${widget.referenceId}',
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 13,
@@ -155,7 +208,9 @@ class PaymentInstructionsCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Account Name: ${cfg.paymentAccountName ?? OwnerConfig.defaultConfig.paymentAccountName ?? 'Guldar Shah'}',
+                      ur
+                          ? 'اکاؤنٹ کا نام: ${cfg.paymentAccountName ?? OwnerConfig.defaultConfig.paymentAccountName ?? 'Guldar Shah'}'
+                          : 'Account Name: ${cfg.paymentAccountName ?? OwnerConfig.defaultConfig.paymentAccountName ?? 'Guldar Shah'}',
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 12.5,
@@ -163,27 +218,27 @@ class PaymentInstructionsCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     _CopyablePaymentRow(
-                      label: 'EasyPaisa Account',
+                      label: ur ? 'ایزی پیسہ اکاؤنٹ' : 'EasyPaisa Account',
                       value: cfg.easyPaisaNumber ??
                           OwnerConfig.defaultConfig.easyPaisaNumber ??
                           '03452652908',
                     ),
                     const SizedBox(height: 4),
                     _CopyablePaymentRow(
-                      label: 'Raast ID',
+                      label: ur ? 'راست آئی ڈی' : 'Raast ID',
                       value: cfg.raastId ??
                           OwnerConfig.defaultConfig.raastId ??
                           '03082652908',
                     ),
-                    if (adminWhatsapp.trim().isNotEmpty) ...[
+                    if (wa.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       _CopyablePaymentRow(
-                        label: 'WhatsApp',
-                        value: adminWhatsapp.trim(),
-                        onValueTap: onOpenWhatsApp ??
+                        label: ur ? 'واٹس ایپ' : 'WhatsApp',
+                        value: wa,
+                        onValueTap: widget.onOpenWhatsApp ??
                             () => AppScope.of(context)
                                 .contactService
-                                .openWhatsApp(adminWhatsapp.trim()),
+                                .openWhatsApp(wa),
                       ),
                     ],
                   ],
@@ -191,25 +246,35 @@ class PaymentInstructionsCard extends StatelessWidget {
               },
             ),
           ),
-          Text(
-            '1. Send PKR $amountPkr to the EasyPaisa / Raast account above.\n'
-            '2. Upload your payment receipt below.\n'
-            '3. Your request stays Pending until verified by Admin ($adminWhatsapp).',
-            style: TextStyle(
-              fontSize: 12.5,
-              color: onSurfaceVariant,
-              height: 1.4,
+          Directionality(
+            textDirection: ur ? TextDirection.rtl : TextDirection.ltr,
+            child: SizedBox(
+              width: double.infinity,
+              child: Text(
+                ur
+                    ? '1. اوپر دیے گئے ایزی پیسہ / راست اکاؤنٹ پر PKR ${widget.amountPkr} بھیجیں۔\n'
+                        '2. نیچے ادائیگی کی رسید (اسکرین شاٹ) اپ لوڈ کریں۔\n'
+                        '3. ایڈمن ($wa) کی تصدیق تک آپ کی درخواست Pending رہے گی۔'
+                    : '1. Send PKR ${widget.amountPkr} to the EasyPaisa / Raast account above.\n'
+                        '2. Upload your payment receipt below.\n'
+                        '3. Your request stays Pending until verified by Admin ($wa).',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: onSurfaceVariant,
+                  height: 1.45,
+                ),
+              ),
             ),
           ),
-          if (onOpenWhatsApp != null || adminWhatsapp.trim().isNotEmpty) ...[
+          if (widget.onOpenWhatsApp != null || wa.isNotEmpty) ...[
             const SizedBox(height: 10),
             OutlinedButton.icon(
-              onPressed: onOpenWhatsApp ??
-                  () => AppScope.of(context)
-                      .contactService
-                      .openWhatsApp(adminWhatsapp.trim()),
+              onPressed: widget.onOpenWhatsApp ??
+                  () => AppScope.of(context).contactService.openWhatsApp(wa),
               icon: const Icon(Icons.chat_outlined, size: 18),
-              label: Text('WhatsApp Admin ($adminWhatsapp)'),
+              label: Text(
+                ur ? 'ایڈمن کو واٹس ایپ کریں ($wa)' : 'WhatsApp Admin ($wa)',
+              ),
             ),
           ],
         ],
