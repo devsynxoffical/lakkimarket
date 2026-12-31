@@ -241,41 +241,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           await showGuestAuthSheet(context);
           return;
         }
-        final ctrl = TextEditingController();
-        final submit = await showDialog<bool>(
+        final details = await showDialog<String>(
           context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Report Ad'),
-            content: TextField(
-              controller: ctrl,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                hintText: 'Why are you reporting this ad?',
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton(
-                onPressed: () => Navigator.of(ctx).pop(true),
-                child: const Text('Submit'),
-              ),
-            ],
-          ),
+          builder: (_) => const _ReportAdDialog(),
         );
-        if (submit == true && mounted) {
+        if (details != null && mounted) {
           await state.submitReport(
             reportedUserId: item.effectiveOwnerId,
             reportedUserName: item.sellerName,
             reason: ReportReason.other,
-            details: ctrl.text.trim(),
+            details: details.trim(),
             threadId: 'listing_${item.id}',
           );
           if (mounted) _showActionToast('Report submitted.');
         }
-        ctrl.dispose();
     }
   }
 
@@ -1665,6 +1644,101 @@ class _MinimalProductCard extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReportAdDialog extends StatefulWidget {
+  const _ReportAdDialog();
+
+  @override
+  State<_ReportAdDialog> createState() => _ReportAdDialogState();
+}
+
+class _ReportAdDialogState extends State<_ReportAdDialog> {
+  final _ctrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Row(
+              children: [
+                Icon(
+                  Icons.flag_outlined,
+                  size: 20,
+                  color: AppColors.accentRed,
+                ),
+                SizedBox(width: 8),
+                Text(
+                  'Report Ad',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _ctrl,
+              maxLines: 3,
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: 'Why are you reporting this ad?',
+                isDense: true,
+                contentPadding: const EdgeInsets.all(12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: theme.dividerColor),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: theme.dividerColor),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Cancel'),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: () => Navigator.of(context).pop(_ctrl.text),
+                  style: ElevatedButton.styleFrom(
+                    elevation: 0,
+                    backgroundColor: AppColors.primaryGreen,
+                    foregroundColor: AppColors.white,
+                    minimumSize: const Size(88, 38),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: const Text('Submit'),
+                ),
+              ],
             ),
           ],
         ),

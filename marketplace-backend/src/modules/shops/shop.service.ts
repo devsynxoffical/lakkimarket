@@ -1018,6 +1018,7 @@ export class ShopService {
             verificationRejectionReason: null,
           },
         });
+        await this.grantPendingReferralReward(tx, shop.ownerId, now);
       }
       const updatedShop = await tx.shop.update({
         where: { id: shopId },
@@ -1149,6 +1150,29 @@ export class ShopService {
     };
   }
 
+  private async grantPendingReferralReward(
+    tx: Prisma.TransactionClient,
+    referredUserId: string,
+    now: Date,
+  ) {
+    if (!tx.referral || typeof tx.referral.findFirst !== 'function') return;
+    const pendingRef = await tx.referral.findFirst({
+      where: { referredUserId, status: 'PENDING' },
+    });
+    if (!pendingRef) return;
+    const config = await getMonetizationConfig(this.prisma);
+    await tx.referral.update({
+      where: { id: pendingRef.id },
+      data: { status: 'REWARDED', rewardGrantedAt: now },
+    });
+    if (config.referralBonusAds > 0) {
+      await tx.user.update({
+        where: { id: pendingRef.inviterId },
+        data: { freeAdsBonus: { increment: config.referralBonusAds } },
+      });
+    }
+  }
+
   async adminGetUserVerification(userId: string) {
     if (!uuidRegex.test(userId)) throw new AppError(400, 'Invalid user ID');
     const user = await this.prisma.user.findUnique({
@@ -1237,20 +1261,7 @@ export class ShopService {
             },
           });
         }
-        const pendingRef = await tx.referral.findFirst({
-          where: { referredUserId: userId, status: 'PENDING' },
-        });
-        if (pendingRef) {
-          const config = await getMonetizationConfig(this.prisma);
-          await tx.referral.update({
-            where: { id: pendingRef.id },
-            data: { status: 'REWARDED', rewardGrantedAt: now },
-          });
-          await tx.user.update({
-            where: { id: pendingRef.inviterId },
-            data: { freeAdsBonus: { increment: config.referralBonusAds } },
-          });
-        }
+        await this.grantPendingReferralReward(tx, userId, now);
       }
       if (typeof tx.adminLog?.create === 'function') {
         await tx.adminLog.create({

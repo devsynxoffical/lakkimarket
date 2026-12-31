@@ -449,6 +449,7 @@ class AppState extends ChangeNotifier {
         refreshListings(),
       ]);
       unawaited(_loadPromotionPackages());
+      unawaited(loadReferrals());
       notifyListeners();
     } catch (_) {
       // Keep local fallback seamlessly if offline.
@@ -5508,16 +5509,57 @@ class AppState extends ChangeNotifier {
 
   final List<ReferralRecord> _referralHistory = <ReferralRecord>[];
   String? _appliedReferralCode;
+  String? _remoteReferralCode;
+  String? _remoteReferralLink;
 
   String get referralCode {
+    if (_remoteReferralCode != null && _remoteReferralCode!.isNotEmpty) {
+      return _remoteReferralCode!;
+    }
     final base = _userId.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toUpperCase();
     final suffix = base.isEmpty ? 'USER01' : base.padRight(6, '0').substring(0, 6);
     return 'LKM-$suffix';
   }
 
-  String get referralLink => 'https://lakkimarket.app/join?ref=$referralCode';
+  String get referralLink {
+    if (_remoteReferralLink != null && _remoteReferralLink!.isNotEmpty) {
+      return _remoteReferralLink!;
+    }
+    return 'https://lakkimarket.pk/join?ref=$referralCode';
+  }
 
   List<ReferralRecord> get referralHistory => List.unmodifiable(_referralHistory);
+
+  Future<void> loadReferrals() async {
+    if (!BackendConfig.isApiEnabled || !_isLoggedIn) return;
+    final res = await _api.get('/api/v1/referrals/me');
+    if (!res.ok || res.data is! Map<String, dynamic>) return;
+    final d = res.data as Map<String, dynamic>;
+    final code = d['referralCode'] as String?;
+    final link = d['shareLink'] as String?;
+    if (code != null && code.isNotEmpty) _remoteReferralCode = code;
+    if (link != null && link.isNotEmpty) _remoteReferralLink = link;
+    if (d['freeAdsBonus'] is num) {
+      _freeAdsBonus = (d['freeAdsBonus'] as num).toInt();
+    }
+    final rawList = d['referrals'] as List<dynamic>? ?? const [];
+    _referralHistory
+      ..clear()
+      ..addAll(
+        rawList.whereType<Map<String, dynamic>>().map((r) {
+          final referred = r['referredUser'] as Map<String, dynamic>?;
+          final name = (referred?['name'] as String?)?.trim();
+          final status = (r['status'] as String?) ?? 'PENDING';
+          return ReferralRecord(
+            id: (r['id'] as String?) ?? '',
+            referredName: (name != null && name.isNotEmpty) ? name : 'Friend',
+            rewarded: status == 'REWARDED',
+            createdAtMs: _millisFrom(r['createdAt']) ?? 0,
+          );
+        }),
+      );
+    notifyListeners();
+  }
 
   Future<BackendActionResult> applyReferralCode(String code) async {
     if (!_isLoggedIn) {
@@ -5556,6 +5598,14 @@ class AppState extends ChangeNotifier {
           errorKey: resp.message ?? 'Could not apply referral code.',
         );
       }
+      _appliedReferralCode = normalized;
+      unawaited(loadReferrals());
+      notifyListeners();
+      return BackendActionResult(
+        success: true,
+        errorKey: resp.message ??
+            'Referral applied! Reward grants after verification.',
+      );
     }
     _appliedReferralCode = normalized;
     _referralHistory.insert(

@@ -17,6 +17,16 @@ class _ReferralScreenState extends State<ReferralScreen> {
   bool _submitting = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        AppScope.of(context).loadReferrals();
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _codeController.dispose();
     super.dispose();
@@ -98,6 +108,15 @@ class _ReferralScreenState extends State<ReferralScreen> {
                     fontSize: 12.5,
                     color: onSurfaceVariant,
                     height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Earned Bonus Free Ads: ${state.freeAdsBonus}',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primaryGreen,
                   ),
                 ),
                 const SizedBox(height: 14),
