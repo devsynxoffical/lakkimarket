@@ -82,6 +82,7 @@ class _PaymentInstructionsCardState extends State<PaymentInstructionsCard> {
     final dividerColor = Theme.of(context).dividerColor;
     final ur = _showUrdu;
     final wa = widget.adminWhatsapp.trim();
+    final ltrWa = '\u2066$wa\u2069';
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -100,17 +101,40 @@ class _PaymentInstructionsCardState extends State<PaymentInstructionsCard> {
               const Icon(
                 Icons.payments_outlined,
                 color: AppColors.primaryGreen,
-                size: 20,
+                size: 19,
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      widget.title,
+                      maxLines: 1,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
               ),
               const SizedBox(width: 8),
-              Expanded(
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryGreen,
+                  borderRadius: BorderRadius.circular(999),
+                ),
                 child: Text(
-                  widget.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  'PKR ${widget.amountPkr}',
                   style: const TextStyle(
-                    fontSize: 14.5,
+                    color: Colors.white,
                     fontWeight: FontWeight.w700,
+                    fontSize: 11.5,
                   ),
                 ),
               ),
@@ -121,7 +145,7 @@ class _PaymentInstructionsCardState extends State<PaymentInstructionsCard> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
-                    vertical: 4,
+                    vertical: 3.5,
                   ),
                   decoration: BoxDecoration(
                     color: Theme.of(context).cardColor,
@@ -148,23 +172,6 @@ class _PaymentInstructionsCardState extends State<PaymentInstructionsCard> {
                         ),
                       ),
                     ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryGreen,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  'PKR ${widget.amountPkr}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
                   ),
                 ),
               ),
@@ -254,7 +261,7 @@ class _PaymentInstructionsCardState extends State<PaymentInstructionsCard> {
                 ur
                     ? '1. اوپر دیے گئے ایزی پیسہ / راست اکاؤنٹ پر PKR ${widget.amountPkr} بھیجیں۔\n'
                         '2. نیچے ادائیگی کی رسید (اسکرین شاٹ) اپ لوڈ کریں۔\n'
-                        '3. ایڈمن ($wa) کی تصدیق تک آپ کی درخواست Pending رہے گی۔'
+                        '3. ایڈمن ($ltrWa) کی تصدیق تک آپ کی درخواست Pending رہے گی۔'
                     : '1. Send PKR ${widget.amountPkr} to the EasyPaisa / Raast account above.\n'
                         '2. Upload your payment receipt below.\n'
                         '3. Your request stays Pending until verified by Admin ($wa).',
@@ -273,7 +280,7 @@ class _PaymentInstructionsCardState extends State<PaymentInstructionsCard> {
                   () => AppScope.of(context).contactService.openWhatsApp(wa),
               icon: const Icon(Icons.chat_outlined, size: 18),
               label: Text(
-                ur ? 'ایڈمن کو واٹس ایپ کریں ($wa)' : 'WhatsApp Admin ($wa)',
+                ur ? 'ایڈمن کو واٹس ایپ کریں ($ltrWa)' : 'WhatsApp Admin ($wa)',
               ),
             ),
           ],
