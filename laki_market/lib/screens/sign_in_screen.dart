@@ -375,28 +375,22 @@ class _SignInScreenState extends State<SignInScreen> {
                         const Expanded(child: Divider()),
                       ],
                     ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _SocialButton(
-                            label: 'Google',
-                            icon: BrandLogos.google(size: 20),
-                            onPressed: _submitting
-                                ? () {}
-                                : () => _socialSignIn('Google'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _SocialButton(
-                            label: 'Facebook',
-                            icon: BrandLogos.facebook(size: 20),
-                            onPressed: _submitting
-                                ? () {}
-                                : () => _socialSignIn('Facebook'),
-                          ),
-                        ),
-                      ],
+                    ElevatedButton.icon(
+                      onPressed:
+                          _submitting ? null : () => _socialSignIn('Google'),
+                      style: ElevatedButton.styleFrom(
+                        elevation: 0,
+                        backgroundColor: AppColors.white,
+                        foregroundColor: AppColors.charcoal,
+                        side: const BorderSide(color: Color(0xFFDADCE0)),
+                        shape: const StadiumBorder(),
+                        minimumSize: const Size.fromHeight(46),
+                      ),
+                      icon: BrandLogos.google(size: 20),
+                      label: const Text(
+                        'Continue with Google',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
                     ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -459,46 +453,5 @@ class _SignInScreenState extends State<SignInScreen> {
   ),
   ),
 );
-  }
-}
-
-class _SocialButton extends StatelessWidget {
-  const _SocialButton({
-    required this.label,
-    required this.icon,
-    required this.onPressed,
-  });
-
-  final String label;
-  final Widget icon;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final onSurface = Theme.of(context).colorScheme.onSurface;
-    return OutlinedButton(
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        backgroundColor: onSurface.withValues(alpha: 0.05),
-        foregroundColor: onSurface,
-        minimumSize: const Size.fromHeight(46),
-        side: BorderSide(color: onSurface.withValues(alpha: 0.16)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          icon,
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              label,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }

@@ -342,7 +342,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                             ],
                           ),
                           const SizedBox(height: 8),
-                          OutlinedButton.icon(
+                          ElevatedButton.icon(
                             onPressed: _submitting
                                 ? null
                                 : () async {
@@ -371,12 +371,19 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                                       (route) => false,
                                     );
                                   },
-                            style: OutlinedButton.styleFrom(
+                            style: ElevatedButton.styleFrom(
+                              elevation: 0,
+                              backgroundColor: AppColors.white,
+                              foregroundColor: AppColors.charcoal,
+                              side: const BorderSide(color: Color(0xFFDADCE0)),
                               shape: const StadiumBorder(),
-                              minimumSize: const Size.fromHeight(44),
+                              minimumSize: const Size.fromHeight(46),
                             ),
-                            icon: BrandLogos.google(size: 18),
-                            label: const Text('Continue with Google'),
+                            icon: BrandLogos.google(size: 20),
+                            label: const Text(
+                              'Continue with Google',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
                           ),
                           const SizedBox(height: 8),
                           Row(
