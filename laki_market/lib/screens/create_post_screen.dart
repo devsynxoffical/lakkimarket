@@ -441,7 +441,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                 Icons.videocam_outlined,
                 color: AppColors.primaryGreen,
               ),
-              title: const Text('Record Video (Max 5 min)'),
+              title: const Text('Record Video (Max 5 min • 100 MB)'),
               onTap: () => Navigator.of(ctx).pop('video'),
             ),
           ],
@@ -483,7 +483,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                 Icons.video_library_outlined,
                 color: AppColors.primaryGreen,
               ),
-              title: const Text('Choose Video (Max 5 min)'),
+              title: const Text('Choose Video (Max 5 min • 100 MB)'),
               onTap: () => Navigator.of(ctx).pop('video'),
             ),
           ],
@@ -1182,6 +1182,16 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         },
       );
       if (!mounted || _videoPath != rawPath) return;
+      final compressedSize = await File(compressed).length();
+      if (compressedSize > 100 * 1024 * 1024) {
+        if (mounted) {
+          setState(() => _videoStage = 'Too Large');
+          _showError(
+            'Video is ${(compressedSize / (1024 * 1024)).toStringAsFixed(0)} MB after compression (max 100 MB). Please export in 720p / 30fps.',
+          );
+        }
+        return;
+      }
       setState(() {
         _videoStage = 'Uploading';
         _videoProgress = 0.0;
