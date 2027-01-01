@@ -141,6 +141,7 @@ class ApiClient {
     required String fieldName,
     required List<String> filePaths,
     Map<String, String>? fields,
+    void Function(int sentBytes, int totalBytes)? onProgress,
   }) async {
     if (!BackendConfig.isApiEnabled) {
       return const ApiResponse(
@@ -199,19 +200,35 @@ class ApiClient {
       }
       req.contentLength = totalBytes;
 
+      var sentBytes = 0;
       for (final p in preParts) {
         req.add(p);
+        sentBytes += p.length;
       }
+      onProgress?.call(sentBytes, totalBytes);
+      var sinceFlush = 0;
       for (final f in fileEntries) {
         req.add(f.header);
+        sentBytes += f.header.length;
         await for (final chunk in f.file.openRead()) {
           req.add(chunk);
+          sentBytes += chunk.length;
+          sinceFlush += chunk.length;
+          if (sinceFlush >= 131072) {
+            sinceFlush = 0;
+            await req.flush();
+            onProgress?.call(sentBytes, totalBytes);
+          }
         }
         req.add(crlfBytes);
+        sentBytes += crlfBytes.length;
       }
       req.add(closingBytes);
+      sentBytes += closingBytes.length;
+      await req.flush();
+      onProgress?.call(sentBytes, totalBytes);
 
-      final resp = await req.close().timeout(const Duration(minutes: 5));
+      final resp = await req.close().timeout(const Duration(minutes: 8));
       final raw = await resp.transform(utf8.decoder).join();
       final decoded = raw.isNotEmpty ? jsonDecode(raw) : null;
       final ok = resp.statusCode >= 200 && resp.statusCode < 300;

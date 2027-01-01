@@ -79,9 +79,18 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   double? _latitude;
   double? _longitude;
   final List<String> _photos = [];
+  final Map<String, double> _photoProgress = {};
+  final Map<String, ({String url, String publicId})> _uploadedPhotos = {};
+  final Set<String> _failedPhotos = {};
+  final List<Future<void>> _pendingMediaUploads = [];
   String? _videoPath;
   String? _videoThumbnailPath;
   int? _videoDurationSeconds;
+  String? _videoStage;
+  double _videoProgress = 0;
+  String? _uploadedVideoUrl;
+  String? _uploadedVideoPublicId;
+  Future<void>? _pendingVideoUpload;
   final Set<String> _missingFields = <String>{};
   final _mediaKey = GlobalKey();
   final _priceKey = GlobalKey();
@@ -528,10 +537,24 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         } catch (_) {}
       }
       if (!mounted) return;
+      final state = AppScope.of(context);
       setState(() {
         _videoPath = path;
         _videoDurationSeconds = durationSec;
+        _uploadedVideoUrl = null;
+        _uploadedVideoPublicId = null;
+        _videoStage = BackendConfig.isApiEnabled ? 'Compressing' : 'Ready';
+        _videoProgress = BackendConfig.isApiEnabled ? 0.0 : 1.0;
       });
+      if (BackendConfig.isApiEnabled && state.isLoggedIn) {
+        final uploadFuture = _processAndUploadVideo(
+          state: state,
+          rawPath: path,
+          durationSeconds: durationSec,
+        );
+        _pendingVideoUpload = uploadFuture;
+        unawaited(uploadFuture);
+      }
     } on PlatformException {
       _showError(
         l10n.t(
@@ -570,14 +593,16 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         _showError(l10n.t('invalid_image_format'));
         return;
       }
-      final compressed = await MediaCompressionService.compressImage(path);
-      final watermarked =
-          await WatermarkService.applyProductWatermark(compressed);
-      if (!mounted) return;
+      final state = AppScope.of(context);
       setState(() {
-        _photos.add(watermarked);
+        _photos.add(path);
+        _photoProgress[path] = 0.05;
+        _failedPhotos.remove(path);
         _missingFields.remove('media');
       });
+      final uploadFuture = _processAndUploadPhoto(state: state, rawPath: path);
+      _pendingMediaUploads.add(uploadFuture);
+      unawaited(uploadFuture);
     } on PlatformException {
       _showError(l10n.t('camera_permission_error'));
     } catch (_) {
@@ -606,18 +631,20 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       if (valid.length < paths.length) {
         _showError(l10n.t('invalid_image_format'));
       }
-      final watermarkedList = <String>[];
-      for (final p in valid) {
-        final compressed = await MediaCompressionService.compressImage(p);
-        watermarkedList.add(
-          await WatermarkService.applyProductWatermark(compressed),
-        );
-      }
-      if (!mounted) return;
+      final state = AppScope.of(context);
       setState(() {
-        _photos.addAll(watermarkedList);
+        for (final p in valid) {
+          _photos.add(p);
+          _photoProgress[p] = 0.05;
+          _failedPhotos.remove(p);
+        }
         _missingFields.remove('media');
       });
+      for (final p in valid) {
+        final uploadFuture = _processAndUploadPhoto(state: state, rawPath: p);
+        _pendingMediaUploads.add(uploadFuture);
+        unawaited(uploadFuture);
+      }
     } on PlatformException {
       _showError(l10n.t('gallery_permission_error'));
     } catch (_) {
@@ -1089,6 +1116,105 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     } catch (_) {}
   }
 
+  Future<void> _processAndUploadPhoto({
+    required AppState state,
+    required String rawPath,
+  }) async {
+    var activePath = rawPath;
+    try {
+      final compressed = await MediaCompressionService.compressImage(rawPath);
+      final watermarked =
+          await WatermarkService.applyProductWatermark(compressed);
+      if (!mounted) return;
+      final idx = _photos.indexOf(rawPath);
+      if (idx == -1) return;
+      setState(() {
+        _photos[idx] = watermarked;
+        _photoProgress.remove(rawPath);
+        _photoProgress[watermarked] = 0.15;
+      });
+      activePath = watermarked;
+      if (!BackendConfig.isApiEnabled || !state.isLoggedIn) {
+        if (mounted) {
+          setState(() => _photoProgress[activePath] = 1.0);
+        }
+        return;
+      }
+      final res = await state.preuploadImage(
+        activePath,
+        onProgress: (p) {
+          if (!mounted || !_photos.contains(activePath)) return;
+          setState(() => _photoProgress[activePath] = 0.15 + p * 0.85);
+        },
+      );
+      if (!mounted || !_photos.contains(activePath)) return;
+      if (res.url != null && res.publicId != null) {
+        setState(() {
+          _uploadedPhotos[activePath] =
+              (url: res.url!, publicId: res.publicId!);
+          _photoProgress[activePath] = 1.0;
+          _failedPhotos.remove(activePath);
+        });
+      } else {
+        setState(() => _failedPhotos.add(activePath));
+      }
+    } catch (_) {
+      if (mounted && _photos.contains(activePath)) {
+        setState(() => _failedPhotos.add(activePath));
+      }
+    }
+  }
+
+  Future<void> _processAndUploadVideo({
+    required AppState state,
+    required String rawPath,
+    int? durationSeconds,
+  }) async {
+    try {
+      final compressed = await MediaCompressionService.compressVideo(
+        rawPath,
+        onProgress: (p) {
+          if (!mounted || _videoPath != rawPath) return;
+          setState(() {
+            _videoStage = 'Compressing';
+            _videoProgress = p;
+          });
+        },
+      );
+      if (!mounted || _videoPath != rawPath) return;
+      setState(() {
+        _videoStage = 'Uploading';
+        _videoProgress = 0.0;
+      });
+      final res = await state.preuploadVideo(
+        compressed,
+        durationSeconds: durationSeconds,
+        onProgress: (p) {
+          if (!mounted || _videoPath != rawPath) return;
+          setState(() {
+            _videoStage = 'Uploading';
+            _videoProgress = p;
+          });
+        },
+      );
+      if (!mounted || _videoPath != rawPath) return;
+      if (res.url != null) {
+        setState(() {
+          _uploadedVideoUrl = res.url;
+          _uploadedVideoPublicId = res.publicId;
+          _videoStage = 'Ready';
+          _videoProgress = 1.0;
+        });
+      } else {
+        setState(() => _videoStage = 'Failed');
+      }
+    } catch (_) {
+      if (mounted && _videoPath == rawPath) {
+        setState(() => _videoStage = 'Failed');
+      }
+    }
+  }
+
   Future<void> _publishBuySell() async {
     if (_isUploading) return;
     final l10n = AppLocalizations.of(context);
@@ -1169,13 +1295,35 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       _isUploading = true;
       _uploadProgress = 0.35;
     });
-    String? finalVideoPath = _videoPath;
-    if (finalVideoPath != null && finalVideoPath.isNotEmpty) {
+    if (_pendingMediaUploads.isNotEmpty) {
+      await Future.wait(List<Future<void>>.from(_pendingMediaUploads));
+      _pendingMediaUploads.clear();
+    }
+    if (_pendingVideoUpload != null) {
+      await _pendingVideoUpload;
+    }
+    if (!mounted) return;
+
+    String? finalVideoPath = _uploadedVideoUrl ?? _videoPath;
+    if (!_isEditing &&
+        _uploadedVideoUrl == null &&
+        finalVideoPath != null &&
+        finalVideoPath.isNotEmpty &&
+        !finalVideoPath.startsWith('http')) {
       finalVideoPath =
           await MediaCompressionService.compressVideo(finalVideoPath);
     }
     if (!mounted) return;
     setState(() => _uploadProgress = 0.85);
+
+    final allPhotosPreuploaded = _photos.isNotEmpty &&
+        _photos.every((p) => _uploadedPhotos.containsKey(p));
+    final preuploadedImages = allPhotosPreuploaded
+        ? [for (final p in _photos) _uploadedPhotos[p]!]
+        : null;
+    final submitImages = allPhotosPreuploaded
+        ? [for (final p in _photos) _uploadedPhotos[p]!.url]
+        : List<String>.from(_photos);
 
     final areaText = _areaController.text.trim().isEmpty
         ? 'Lakki City'
@@ -1236,13 +1384,15 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             titleUr: urTitle.isNotEmpty ? urTitle : null,
             descriptionUr: urDesc.isNotEmpty ? urDesc : null,
             isNegotiable: _negotiable,
-            images: List<String>.from(_photos),
+            images: submitImages,
             videoUrl: finalVideoPath,
             videoThumbnailPath: _videoThumbnailPath,
             videoDurationSeconds: _videoDurationSeconds,
             chatOnly: _chatOnly,
             hidePhone: _hidePhone,
             attributes: attributes,
+            preuploadedImages: preuploadedImages,
+            preuploadedVideoPublicId: _uploadedVideoPublicId,
           );
 
     if (!mounted) return;
@@ -1283,9 +1433,18 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     _descriptionUrController.clear();
     _whatsappController.clear();
     _photos.clear();
+    _photoProgress.clear();
+    _uploadedPhotos.clear();
+    _failedPhotos.clear();
+    _pendingMediaUploads.clear();
     _videoPath = null;
     _videoThumbnailPath = null;
     _videoDurationSeconds = null;
+    _videoStage = null;
+    _videoProgress = 0;
+    _uploadedVideoUrl = null;
+    _uploadedVideoPublicId = null;
+    _pendingVideoUpload = null;
     if (result.errorKey != null &&
         result.errorKey!.startsWith('payment_required:')) {
       final createdId = result.errorKey!.split(':').last;
@@ -1874,6 +2033,52 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                           fit: BoxFit.cover,
                                         ),
                                       ),
+                                      if (_photoProgress.containsKey(_photos[i]) &&
+                                          (_photoProgress[_photos[i]] ?? 0) <
+                                              1.0 &&
+                                          !_failedPhotos.contains(_photos[i]))
+                                        Positioned.fill(
+                                          child: Container(
+                                            decoration: BoxDecoration(
+                                              color: Colors.black
+                                                  .withValues(alpha: 0.45),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: SizedBox(
+                                              width: 24,
+                                              height: 24,
+                                              child: CircularProgressIndicator(
+                                                value: (_photoProgress[
+                                                            _photos[i]] ??
+                                                        0) >
+                                                    0.05
+                                                    ? _photoProgress[_photos[i]]
+                                                    : null,
+                                                strokeWidth: 2.5,
+                                                color: AppColors.white,
+                                              ),
+                                            ),
+                                          ),
+                                        )
+                                      else if (_uploadedPhotos
+                                          .containsKey(_photos[i]))
+                                        Positioned(
+                                          top: 3,
+                                          left: 3,
+                                          child: Container(
+                                            decoration: const BoxDecoration(
+                                              color: AppColors.white,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: const Icon(
+                                              Icons.check_circle,
+                                              size: 15,
+                                              color: AppColors.primaryGreen,
+                                            ),
+                                          ),
+                                        ),
                                       if (i == 0)
                                         Positioned(
                                           left: 4,
@@ -2014,6 +2219,11 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                   onTap: () => setState(() {
                                     _videoPath = null;
                                     _videoThumbnailPath = null;
+                                    _videoStage = null;
+                                    _videoProgress = 0;
+                                    _uploadedVideoUrl = null;
+                                    _uploadedVideoPublicId = null;
+                                    _pendingVideoUpload = null;
                                   }),
                                   child: Container(
                                     padding: const EdgeInsets.all(5),
@@ -2029,6 +2239,61 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                   ),
                                 ),
                               ),
+                              if (_videoStage != null)
+                                Positioned(
+                                  left: 8,
+                                  bottom: 8,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _videoStage == 'Ready'
+                                          ? AppColors.primaryGreen
+                                          : _videoStage == 'Failed'
+                                              ? AppColors.accentRed
+                                              : Colors.black
+                                                  .withValues(alpha: 0.72),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (_videoStage == 'Ready')
+                                          const Icon(
+                                            Icons.check_circle,
+                                            size: 13,
+                                            color: AppColors.white,
+                                          )
+                                        else if (_videoStage != 'Failed')
+                                          const SizedBox(
+                                            width: 11,
+                                            height: 11,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: AppColors.white,
+                                            ),
+                                          ),
+                                        if (_videoStage == 'Ready' ||
+                                            _videoStage != 'Failed')
+                                          const SizedBox(width: 5),
+                                        Text(
+                                          _videoStage == 'Ready'
+                                              ? 'Uploaded 100%'
+                                              : _videoStage == 'Failed'
+                                                  ? 'Will retry on publish'
+                                                  : '$_videoStage ${(_videoProgress * 100).round().clamp(0, 99)}%',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.white,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ],

@@ -450,9 +450,23 @@ export class ListingService {
         listingLanguage: input.listingLanguage ?? 'en',
         titleUr: input.titleUr ?? null,
         descriptionUr: input.descriptionUr ?? null,
+        videoUrl: input.videoUrl ?? null,
+        videoPublicId: input.videoPublicId ?? null,
         videoDurationSeconds: input.videoDurationSeconds ?? null,
         announcementColor: input.announcementColor ?? null,
         expiresAt,
+        ...(input.preuploadedImages && input.preuploadedImages.length > 0
+          ? {
+              images: {
+                create: input.preuploadedImages.map((img, idx) => ({
+                  url: img.url,
+                  publicId: img.publicId,
+                  sortOrder: idx,
+                  isMain: idx === 0,
+                })),
+              },
+            }
+          : {}),
         ...(input.attributes && input.attributes.length > 0
           ? {
               attributes: {

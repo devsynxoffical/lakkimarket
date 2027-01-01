@@ -24,6 +24,62 @@ export class ListingImageService {
     private readonly cloudinary: CloudinaryProvider,
   ) {}
 
+  async preuploadImage(
+    actorUserId: string,
+    file: Express.Multer.File | undefined,
+  ): Promise<CloudinaryUploadResult> {
+    if (!this.cloudinary.isConfigured()) {
+      throw new AppError(503, 'Cloudinary image service is not configured');
+    }
+    if (!file) {
+      throw new AppError(400, 'An image file is required');
+    }
+    validateUploadedImageFile(file);
+    return this.cloudinary.uploadImage(file.buffer, {
+      folder: `lakki-market/temp/${actorUserId}`,
+      publicId: crypto.randomUUID(),
+    });
+  }
+
+  async preuploadVideo(
+    actorUserId: string,
+    file: Express.Multer.File | undefined,
+    durationSeconds?: number,
+  ): Promise<CloudinaryUploadResult> {
+    if (!this.cloudinary.uploadVideo || !this.cloudinary.deleteVideo) {
+      throw new AppError(503, 'Cloudinary video service is not configured');
+    }
+    if (!file) {
+      throw new AppError(400, 'Video file is required');
+    }
+    if (
+      durationSeconds !== undefined &&
+      durationSeconds > MAX_VIDEO_DURATION_SECONDS
+    ) {
+      throw new AppError(
+        400,
+        `Video duration cannot exceed ${MAX_VIDEO_DURATION_SECONDS} seconds (5 minutes)`,
+      );
+    }
+    validateUploadedVideoFile(file);
+
+    try {
+      return file.path && this.cloudinary.uploadVideoFromPath
+        ? await this.cloudinary.uploadVideoFromPath(file.path, {
+            folder: `lakki-market/temp/${actorUserId}`,
+            publicId: crypto.randomUUID(),
+          })
+        : await this.cloudinary.uploadVideo(file.buffer, {
+            folder: `lakki-market/temp/${actorUserId}`,
+            publicId: crypto.randomUUID(),
+          });
+    } finally {
+      if (file.path) {
+        fs.promises.unlink(file.path).catch(() => undefined);
+      }
+    }
+  }
+
   private async verifyListingOwnership(listingId: string, actorUserId: string) {
     if (!uuidRegex.test(listingId)) {
       throw new AppError(400, 'Invalid listing ID');

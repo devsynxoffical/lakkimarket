@@ -30,6 +30,48 @@ export function createListingImageRouter(
   const listingImageService = new ListingImageService(prisma, cloudinary);
 
   router.post(
+    '/media/image',
+    requireAuth,
+    imageUploadMiddleware.single('image'),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) {
+          throw new AppError(401, 'Authentication required');
+        }
+        const uploaded = await listingImageService.preuploadImage(
+          req.authUser.id,
+          req.file,
+        );
+        return sendSuccess(res, uploaded, 'Image uploaded', 201);
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/media/video',
+    requireAuth,
+    videoUploadMiddleware.single('video'),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) {
+          throw new AppError(401, 'Authentication required');
+        }
+        const body = uploadListingVideoBodySchema.parse(req.body ?? {});
+        const uploaded = await listingImageService.preuploadVideo(
+          req.authUser.id,
+          req.file,
+          body.durationSeconds,
+        );
+        return sendSuccess(res, uploaded, 'Video uploaded', 201);
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.post(
     '/:id/images',
     requireAuth,
     imageUploadMiddleware.array('images', MAX_LISTING_IMAGES),

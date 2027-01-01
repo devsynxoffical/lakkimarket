@@ -52,8 +52,16 @@ class LakkiListingImage extends StatelessWidget {
       );
     }
     if (path.startsWith('http://') || path.startsWith('https://')) {
+      final optimizedUrl = (path.contains('res.cloudinary.com') &&
+              path.contains('/image/upload/') &&
+              !path.contains('/image/upload/f_auto'))
+          ? path.replaceFirst(
+              '/image/upload/',
+              '/image/upload/f_auto,q_auto:eco,w_800,c_limit/',
+            )
+          : path;
       return Image.network(
-        path,
+        optimizedUrl,
         width: width,
         height: height,
         fit: fit,

@@ -2165,6 +2165,8 @@ class AppState extends ChangeNotifier {
     bool chatOnly = false,
     bool hidePhone = false,
     Map<String, String> attributes = const {},
+    List<({String url, String publicId})>? preuploadedImages,
+    String? preuploadedVideoPublicId,
   }) async {
     if (!_isLoggedIn) {
       return const BackendActionResult(
@@ -2272,6 +2274,8 @@ class AppState extends ChangeNotifier {
         item,
         onCreated: (created) => postedItem = created,
         onMediaUploadFailed: () => mediaUploadFailed = true,
+        preuploadedImages: preuploadedImages,
+        preuploadedVideoPublicId: preuploadedVideoPublicId,
       );
       if (syncErr != null) {
         // The ad never reached the server, so give the free post back.
@@ -2310,11 +2314,77 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  Future<({String? url, String? publicId, String? error})> preuploadImage(
+    String filePath, {
+    void Function(double progress)? onProgress,
+  }) async {
+    if (!BackendConfig.isApiEnabled || !_isLoggedIn) {
+      return (url: null, publicId: null, error: 'Offline');
+    }
+    final res = await _api.uploadFiles(
+      '/api/v1/listings/media/image',
+      fieldName: 'image',
+      filePaths: [filePath],
+      onProgress: (sent, total) {
+        if (total > 0) onProgress?.call((sent / total).clamp(0.0, 1.0));
+      },
+    );
+    if (!res.ok || res.data is! Map<String, dynamic>) {
+      return (
+        url: null,
+        publicId: null,
+        error: res.message ?? 'Image upload failed',
+      );
+    }
+    final d = res.data as Map<String, dynamic>;
+    return (
+      url: d['url'] as String?,
+      publicId: d['publicId'] as String?,
+      error: null,
+    );
+  }
+
+  Future<({String? url, String? publicId, String? error})> preuploadVideo(
+    String filePath, {
+    int? durationSeconds,
+    void Function(double progress)? onProgress,
+  }) async {
+    if (!BackendConfig.isApiEnabled || !_isLoggedIn) {
+      return (url: null, publicId: null, error: 'Offline');
+    }
+    final res = await _api.uploadFiles(
+      '/api/v1/listings/media/video',
+      fieldName: 'video',
+      filePaths: [filePath],
+      fields: {
+        if (durationSeconds != null) 'durationSeconds': '$durationSeconds',
+      },
+      onProgress: (sent, total) {
+        if (total > 0) onProgress?.call((sent / total).clamp(0.0, 1.0));
+      },
+    );
+    if (!res.ok || res.data is! Map<String, dynamic>) {
+      return (
+        url: null,
+        publicId: null,
+        error: res.message ?? 'Video upload failed',
+      );
+    }
+    final d = res.data as Map<String, dynamic>;
+    return (
+      url: d['url'] as String?,
+      publicId: d['publicId'] as String?,
+      error: null,
+    );
+  }
+
   Future<String?> _syncListingAndMediaToBackend(
     ListingItem item, {
     bool isShopProduct = false,
     ValueChanged<ListingItem>? onCreated,
     VoidCallback? onMediaUploadFailed,
+    List<({String url, String publicId})>? preuploadedImages,
+    String? preuploadedVideoPublicId,
   }) async {
     if (!BackendConfig.isApiEnabled) return null;
     var isCreated = false;
@@ -2363,6 +2433,21 @@ class AppState extends ChangeNotifier {
             'descriptionUr': item.descriptionUr,
           if (!isShopProduct && item.videoDurationSeconds != null)
             'videoDurationSeconds': item.videoDurationSeconds,
+          if (!isShopProduct &&
+              preuploadedImages != null &&
+              preuploadedImages.isNotEmpty)
+            'preuploadedImages': [
+              for (final img in preuploadedImages)
+                {'url': img.url, 'publicId': img.publicId},
+            ],
+          if (!isShopProduct &&
+              item.videoUrl != null &&
+              item.videoUrl!.startsWith('http')) ...{
+            'videoUrl': item.videoUrl,
+            if (preuploadedVideoPublicId != null &&
+                preuploadedVideoPublicId.isNotEmpty)
+              'videoPublicId': preuploadedVideoPublicId,
+          },
           if (item.attributes.isNotEmpty)
             'attributes': _backendAttributes(item.attributes),
         },

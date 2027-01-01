@@ -51,6 +51,17 @@ export const createListingSchema = z
       .nullable(),
     announcementColor: z.coerce.number().int().optional().nullable(),
     attributes: z.array(listingAttributeInputSchema).max(25).optional(),
+    preuploadedImages: z
+      .array(
+        z.object({
+          url: z.string().url(),
+          publicId: z.string().min(1),
+        }),
+      )
+      .max(15)
+      .optional(),
+    videoUrl: z.string().url().optional().nullable(),
+    videoPublicId: z.string().min(1).optional().nullable(),
   })
   .strict();
 
@@ -98,6 +109,17 @@ export const updateListingSchema = z
       .nullable(),
     announcementColor: z.coerce.number().int().optional().nullable(),
     attributes: z.array(listingAttributeInputSchema).max(25).optional(),
+    preuploadedImages: z
+      .array(
+        z.object({
+          url: z.string().url(),
+          publicId: z.string().min(1),
+        }),
+      )
+      .max(15)
+      .optional(),
+    videoUrl: z.string().url().optional().nullable(),
+    videoPublicId: z.string().min(1).optional().nullable(),
   })
   .strict();
 

@@ -66,11 +66,11 @@ class _LakkiVideoPlayerBoxState extends State<LakkiVideoPlayerBox> {
     }
     return url.replaceFirst(
       '/video/upload/',
-      '/video/upload/f_mp4,vc_h264,q_auto/',
+      '/video/upload/f_mp4,vc_h264,q_auto:eco,w_720,c_limit/',
     );
   }
 
-  Future<void> _initController({bool useRawUrl = false}) async {
+  Future<void> _initController({bool useRawUrl = false, int attempt = 0}) async {
     final source = widget.path.trim();
     if (source.isEmpty) {
       if (mounted) setState(() => _hasError = true);
@@ -102,7 +102,14 @@ class _LakkiVideoPlayerBoxState extends State<LakkiVideoPlayerBox> {
       await _controller?.dispose();
       _controller = null;
       if (isRemote && !useRawUrl && effectiveUrl != source && mounted) {
-        await _initController(useRawUrl: true);
+        await _initController(useRawUrl: true, attempt: attempt);
+        return;
+      }
+      if (isRemote && attempt < 3 && mounted) {
+        await Future<void>.delayed(Duration(seconds: 1 << attempt));
+        if (mounted) {
+          await _initController(useRawUrl: false, attempt: attempt + 1);
+        }
         return;
       }
       if (mounted) {

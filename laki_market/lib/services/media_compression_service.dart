@@ -32,13 +32,38 @@ abstract final class MediaCompressionService {
     }
   }
 
-  static const int _maxMediumBytes = 45 * 1024 * 1024;
+  static const int _directLowThresholdBytes = 25 * 1024 * 1024;
+  static const int _maxMediumBytes = 30 * 1024 * 1024;
 
-  static Future<String> compressVideo(String path) async {
+  static Future<String> compressVideo(
+    String path, {
+    void Function(double progress)? onProgress,
+  }) async {
     if (kIsWeb || path.isEmpty || path.startsWith('assets/')) return path;
+    dynamic subscription;
     try {
       final file = File(path);
       if (!await file.exists()) return path;
+      if (onProgress != null) {
+        subscription = VideoCompress.compressProgress$.subscribe((p) {
+          onProgress((p / 100.0).clamp(0.0, 1.0));
+        });
+      }
+      final origSize = await file.length();
+      if (origSize > _directLowThresholdBytes) {
+        final lowInfo = await VideoCompress.compressVideo(
+          path,
+          quality: VideoQuality.LowQuality,
+          deleteOrigin: false,
+          includeAudio: true,
+        );
+        final lowPath = lowInfo?.file?.path;
+        if (lowPath != null && await File(lowPath).exists()) {
+          return lowPath;
+        }
+        return path;
+      }
+
       final info = await VideoCompress.compressVideo(
         path,
         quality: VideoQuality.MediumQuality,
@@ -51,7 +76,6 @@ abstract final class MediaCompressionService {
         if (compressedSize <= _maxMediumBytes) {
           return compressedPath;
         }
-        // Large/long videos (e.g. 5 min) fall back to LowQuality so upload succeeds reliably.
         final lowInfo = await VideoCompress.compressVideo(
           path,
           quality: VideoQuality.LowQuality,
@@ -67,6 +91,10 @@ abstract final class MediaCompressionService {
       return path;
     } catch (_) {
       return path;
+    } finally {
+      try {
+        subscription?.unsubscribe();
+      } catch (_) {}
     }
   }
 }
