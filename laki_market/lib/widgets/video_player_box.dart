@@ -389,12 +389,7 @@ class _FullScreenVideoScreenState extends State<FullScreenVideoScreen> {
   @override
   void initState() {
     super.initState();
-    // Hide only the top Android status bar during full-screen video while
-    // keeping the bottom system navigation bar intact.
-    SystemChrome.setEnabledSystemUIMode(
-      SystemUiMode.manual,
-      overlays: const [SystemUiOverlay.bottom],
-    );
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _init();
   }
 
@@ -414,19 +409,30 @@ class _FullScreenVideoScreenState extends State<FullScreenVideoScreen> {
     );
   }
 
-  Future<void> _init() async {
+  Future<void> _init({bool useRawUrl = false, int attempt = 0}) async {
+    final source = widget.path.trim();
+    final isRemote =
+        source.startsWith('http://') || source.startsWith('https://');
+    final effectiveUrl = (isRemote && !useRawUrl)
+        ? _LakkiVideoPlayerBoxState._cloudinaryCompatibleUrl(source)
+        : source;
+
     try {
-      final ctrl = widget.path.startsWith('http')
-          ? VideoPlayerController.networkUrl(Uri.parse(widget.path))
-          : (!kIsWeb && File(widget.path).existsSync())
-              ? VideoPlayerController.file(File(widget.path))
-              : null;
+      final ctrl = (isRemote || kIsWeb)
+          ? VideoPlayerController.networkUrl(Uri.parse(effectiveUrl))
+          : (File(effectiveUrl).existsSync()
+              ? VideoPlayerController.file(File(effectiveUrl))
+              : null);
       if (ctrl == null) {
         if (mounted) setState(() => _error = true);
         return;
       }
       _controller = ctrl;
       await ctrl.initialize();
+      if (!mounted || _controller != ctrl) {
+        await ctrl.dispose();
+        return;
+      }
       await ctrl.play();
       ctrl.addListener(() {
         if (mounted) setState(() {});
@@ -439,6 +445,19 @@ class _FullScreenVideoScreenState extends State<FullScreenVideoScreen> {
         }
       }
     } catch (_) {
+      await _controller?.dispose();
+      _controller = null;
+      if (isRemote && !useRawUrl && effectiveUrl != source && mounted) {
+        await _init(useRawUrl: true, attempt: attempt);
+        return;
+      }
+      if (isRemote && attempt < 3 && mounted) {
+        await Future<void>.delayed(Duration(seconds: 1 << attempt));
+        if (mounted) {
+          await _init(useRawUrl: false, attempt: attempt + 1);
+        }
+        return;
+      }
       if (mounted) setState(() => _error = true);
     }
   }
@@ -511,7 +530,8 @@ class _FullScreenVideoScreenState extends State<FullScreenVideoScreen> {
       ),
       child: Scaffold(
         backgroundColor: Colors.black,
-      extendBodyBehindAppBar: true,
+        extendBody: true,
+        extendBodyBehindAppBar: true,
       appBar: _showControls
           ? AppBar(
               backgroundColor: Colors.black.withValues(alpha: 0.45),
